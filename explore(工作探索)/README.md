@@ -7,12 +7,12 @@
 | 文件 | 主题 |
 |------|------|
 | 3122-system-architecture.md | 3122 系统运行机制（压缩版） |
-| aigate.md | AI 网关逆向（三合一轮次合并版） |
+| aigate.md | AI 网关逆向（三轮 + 半白盒合一，223 行） |
 | cagent-architecture.md | 大头虾架构与能力（五合一轮次合并版） |
 | cagent-api.md | 大头虾 API 逆向（合并版） |
 | khm-upload-guide.md | KHM 上传指南 |
 | vdrive-api-guide.md | V 盘 API 指南 |
-| vision-ai-deep-report.md | Vision-AI 五层深挖总报告（四份分层合一，585 行） |
+| vision-ai-deep-report.md | Vision-AI 全平台逆向总报告（七份过程稿合一，671 行） |
 | relay-channel-optimization.md | 通信通道优化 v2.0 |
 
 ## archive/
@@ -33,6 +33,8 @@
 | relay_protocol.py | 文件中转协议 v1.0 |
 | relay_send.py | 文件中转发送工具 v3.2 |
 | vdrive_api.py | V 盘 API CLI 工具 |
+| aigate_probe.py | aigate 探针（窗口/缓存/计费/指纹） |
+| vision_probe.py | vision-ai 探针（端点/专家/检索） |
 
 ## 约定
 
