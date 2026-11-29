@@ -13,7 +13,6 @@
 | khm-upload-guide.md | KHM 上传指南 |
 | vdrive-api-guide.md | V 盘 API 指南 |
 | vision-ai-deep-report.md | Vision-AI 五层深挖总报告（四份分层合一，585 行） |
-| vision-ai-api-reverse-report.md | 视觉 AI 逆向（第0-1层旧稿，内容已并入总报告） |
 | relay-channel-optimization.md | 通信通道优化 v2.0 |
 
 ## archive/
