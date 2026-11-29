@@ -13,6 +13,7 @@
 | khm-upload-guide.md | KHM 上传指南 |
 | vdrive-api-guide.md | V 盘 API 指南 |
 | vision-ai-deep-report.md | Vision-AI 全平台逆向总报告（七份过程稿合一，671 行） |
+| vision-ai-session-deletion-progress.md | Vision-AI 侧边栏会话删除攻坚进度追踪 |
 | relay-channel-optimization.md | 通信通道优化 v2.0 |
 
 ## archive/
