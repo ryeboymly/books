@@ -2,6 +2,17 @@
 
 工作场景里的接口探测与逆向脚本，跟藏书、排版这条主线无关，单独分区存放。
 
+## 文件去向（2026-11-29 归位与瘦身）
+
+按旧文件名找文件时对照这张表。散件已并入对应主题，仓根与 `explore/` 根不再有游离文件。
+
+| 旧文件 | 现在在哪 |
+|---|---|
+| `explore(工作探索)/newapi-source-code-analysis.md` | `docs/aigate.md` 第 9 节（源码常量/渠道/倍率/计费公式/双层缓存） |
+| `explore(工作探索)/aigate-identity-verification-report.md` | `docs/aigate.md` 2.1 节（自称测试，标为弱证据） |
+| `explore(工作探索)/docs/vision-ai-session-deletion-progress.md` | `docs/vision-ai-deep-report.md` 6.6 节 |
+| `cold-start-guide.md` | 仍在仓根（入口文件，未移动） |
+
 ## docs/
 
 | 文件 | 主题 |

@@ -2,10 +2,17 @@
 
 个人藏书与自撰文章仓库，兼存放工作探索脚本与电子书排版工具。
 
+## 入口（先读这里）
+
+1. 不知道从哪开始：读 `cold-start-guide.md`，里面有仓库导航、旧文件去向表和全部命令。
+2. 找某份报告或脚本：读 `explore(工作探索)/README.md` 索引。
+3. 仓根只索引、不放正文；正文一律在 `explore(工作探索)/docs/` 与 `scripts/`。
+
 ## 目录结构
 
 | 路径 | 内容 |
 |------|------|
+| `cold-start-guide.md` | 3122 冷启动引导：仓库导航 + 恢复上下文全流程 |
 | `originals/` | 自撰文章 |
 | `collected/` | 藏书成品，一书三格式同名：`<NN_书名>.md/.html/.epub` |
 | `explore(工作探索)/docs/` | 工作报告与技术文档 |
@@ -31,6 +38,6 @@ python tools/bookkit/bookkit.py <spec.yml>
 
 ## 约定
 
-1. 报告进 `explore(工作探索)/docs/`，脚本进 `explore(工作探索)/scripts/`，根目录只留 README/.gitignore
+1. 报告进 `explore(工作探索)/docs/`，脚本进 `explore(工作探索)/scripts/`，根目录只留 README/.gitignore 与 `cold-start-guide.md`（唯一例外，入口文件）
 2. 中间产物（`chunks_b64/`、`*.b64`）与测试大文件不入库
 3. 新增文档/脚本时在 `explore(工作探索)/README.md` 索引表加一行——只增行，不写"共 N 个"
