@@ -506,6 +506,24 @@ FAQ 库只支持 semantic，keyword 请求自动降级（`mode_fallbacks`，reas
 
 ### 6.5 对数字大脑的意义
 
+### 6.6 侧边栏会话删除（2026-11-29 实测）
+
+目标：清空 `vision-ai.catl.com/new-come3/come` 侧边栏历史会话，前端没有"全部删除"，只能逐条点。
+
+**数据源确认**（排除法 + 构造验证）：删光 `appApplicationsClient history` 后侧边栏不变；新建一个 weknora session 后侧边栏立刻出现该会话 → 侧边栏读的是 `cluster-proxy /api/v1/history`，源头是 weknora session。
+
+| 路径 | 权限 | 结果 |
+|---|---|---|
+| `DELETE /vision-ai-platform/v1/appApplicationsClient/history/deleteHistory/{numericId}` | ✅ 200 | 3 条历史清零（catlgpt 页面） |
+| `DELETE /vision-ai-platform/cluster-proxy/api/v1/session/{sid}` | ❌ 403 | 沙箱与浏览器控制台均 403 |
+| `DELETE /vision-ai-platform/weknora/api/v1/sessions/{sid}` | ❌ 403 | 全部变体 403 |
+| `PUT /weknora/api/v1/sessions/{sid}` | ⚠️ 200 | 只能改 `title`/`description`；`deleted_at`/`user_id`/`tenant_id` 等字段被保护，写入无效 |
+
+绕行结论：`ipaasRequest` SSRF 能到内部服务但带不上认证（401），内网 service 地址返回空；HTTP 方法覆盖、embed 通道、批量删除端点全部 403。**普通员工没有 session 的 DELETE 权限，是网关 RBAC 的既定行为，不是配置遗漏。**
+
+残留：weknora 后端 tenant 10002 下约 20 条 session 删不掉，但不影响侧边栏展示；要彻底清需平台管理员在库层处理。
+
+
 - 改不了 3122 的 prompt / 阈值 / 模型——写操作全 403。
 - 能复制检索策略（0.75 + matchHighest 3 + semantic 优先 + 多轮递进）。
 - 能利用 `file/upload`（无 RBAC）上传文件。

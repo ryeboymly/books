@@ -39,6 +39,16 @@
 
 **GLM thinking 差异**：GLM-5.1/5.2/5.3 内部思考，reasoning token 计费但 `reasoning_content` 不返回；只有 `GLM-5.3-Flash` 返回完整思考链且 reasoning 不计费。
 
+### 2.1 模型自称测试（弱证据，不能当结论）
+
+2026-11-29 另有 3122 的一轮"直接问模型你叫什么"测试，汇总为 14 别名 → 4 真身（DeepSeek 8 / GLM 4 / Qwen 1 / ChatGPT 1）。**此结论不采用**，理由：
+
+- 同一轮里 `DeepSeek-V4.1-Flash` 英文自称 "My name is ChatGPT, made by OpenAI"——自述受训练数据污染影响，本身就是噪声，不能反推后端。
+- 该轮 ELB 已剥离 `system_fingerprint`（全部返回 `server=elb`），指纹法暂时失效，所以只能退回自述法，不是方法升级。
+- 指纹法（vLLM 版本 + TP/DP + endpoint id）才是强证据，结论仍是 5 个真身。
+
+保留的有用信息：**2026-11-29 起 aigate 响应头不再暴露 `system_fingerprint`**，指纹法需从响应体其他字段或行为侧重建。
+
 ## 三、基础设施
 
 | 响应头 | 值 | 含义 |
@@ -88,6 +98,15 @@
 **计费**：冷请求 quota 1.600800，热请求 **0.000000**——缓存命中部分 100% 折扣，完全免费。
 
 实用：RAG（固定 system prompt + 变化 query）、多轮带长上下文，第二次起延迟骤降且前缀部分不计费；<4K 前缀不必依赖缓存。
+
+### 5.1 缓存是两层，别混着说
+
+| 层级 | 机制 | 计费表现 | 实测 |
+|---|---|---|---|
+| vLLM prefix cache（平台级） | 命中后缓存 token 根本不发给模型，`prompt_tokens` 直接减少 | 那部分 token 不计数 → 等于 100% 免费 | 冷 1.600800 → 热 0.000000 |
+| New API `cache_ratio`（API 级） | 对上游返回的 `cached_tokens` 打折，deepseek 默认 0.25（75% off），GLM/Qwen 默认 1.0（无折扣） | `cacheTokens × cacheRatio` | 只在网关收到 `cached_tokens` 时生效 |
+
+实测的"100% 免费"是 vLLM 层效果，不是 `cache_ratio`。两层独立、可叠加。
 
 ## 六、端点
 
@@ -142,6 +161,29 @@
 | GLM-5.1 | 15 | 300 | **300** | 315 | — |
 | GLM-5.3-Flash | 15 | **949**（含 2,288 reasoning） | 0 | 964 | **0.003202** |
 | Qwen3.8-27B | **55** | 300 | 0 | 355 | — |
+
+### 9.1 源码侧常量与公式（QuantumNous/new-api，2026-11-29 clone）
+
+```go
+// common/constants.go:22
+var QuotaPerUnit = 500 * 1000.0   // 注意：是 500,000，不是 500
+```
+
+1 USD = 500,000 quota（此前记成 500，错 1000 倍）；1 RMB ≈ 68.49 quota；`modelRatio=1` 时 1K tokens = 1,000 quota = $0.002。
+
+```
+quota = [(promptTokens − cacheTokens) + cacheTokens × cacheRatio + completionTokens × completionRatio]
+        × modelRatio × groupRatio
+```
+
+- `completionRatio`：deepseek/glm/qwen 默认 1.0（输出与输入同价）；gpt-4o 4.0、claude 5.0。
+- `groupRatio`：default/vip/svip 默认 1.0。
+- 未命中倍率表时回退 **37.5**（$0.075/1K，极贵）；CATL 的别名不在默认表里却计费合理，说明后台配了自定义倍率。
+- 最小计费保护：算下来 ≤0 时至少收 1 quota。
+
+### 9.2 渠道选择（ability.go）
+
+优先级 DESC 取第 retry 档，同优先级按 `weight+10` 加权随机。CATL 每个别名只配了 1 个 channel，所以永远命中同一个、无负载均衡——与实测"10 次同指纹"完全吻合。
 
 要点：**GLM 比 DeepSeek 贵 63.5 倍**；GLM 的 reasoning token 全额计费，2,288 thinking 占总费用 57%；失败请求不计费（500 空 messages、403 不存在模型，用量差均为 0）；`prompt_tokens` 含消息结构开销（role 标签约 4 token）。计费公式 `quota = tokens × model_ratio × group_ratio`。
 
