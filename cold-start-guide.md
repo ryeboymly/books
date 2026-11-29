@@ -19,6 +19,8 @@ git clone --depth 1 https://github.com/ryeboymly/books.git /workspace/books
 git clone https://BenjaminPAT:这里替换为Token@github.com/ryeboymly/mly.git /workspace/mly
 git clone https://BenjaminPAT:这里替换为Token@github.com/ryeboymly/mly-bus.git /workspace/bus
 
+注意：第二条命令末尾的 /workspace/bus 是目标目录名（仓库名是mly-bus，但本地目录用bus），不要省略。
+
 请依次执行，然后读取mly仓的current-state和progress-tracker恢复状态。
 ```
 
