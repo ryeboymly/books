@@ -305,6 +305,8 @@ select.model-sel{background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;borde
           e.placeholder = props[k];
         } else if(k === "selected"){
           if(props[k]) e.selected = true;
+        } else if(k === "disabled"){
+          e.disabled = !!props[k];
         } else if(k === "href"){
           e.href = props[k];
         } else if(k === "target"){
