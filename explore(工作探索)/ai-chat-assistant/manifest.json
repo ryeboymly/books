@@ -1,0 +1,7 @@
+{
+  "name": "ai-chat-assistant",
+  "version": "1.0.0",
+  "appRoute": "ai-chat-assistant",
+  "entry": "src/index.ts",
+  "type": "next-app"
+}
