@@ -257,8 +257,7 @@ select.model-sel{background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;borde
     "MiniMax-M2.5","MiniMax-M2.7","Qwen3.8-27B",
     "Kimi-K2.5","Kimi-K2.6","auto"
   ];
-  var API_KEY = "sk-yQ9yi0Dm7EXLJKDFrGxfbabyATYjtQwtf4kV4hRT4zsi2haT";
-  var API_URL = "https://aigate.catl.com/v1/chat/completions";
+  var API_URL = "/api/chat";
 
   var state = {
     sessions: [],
@@ -574,8 +573,7 @@ select.model-sel{background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;borde
     fetch(API_URL, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + API_KEY
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({
         model: state.model,
