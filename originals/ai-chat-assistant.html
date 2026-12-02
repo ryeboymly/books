@@ -67,7 +67,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 <div id="app"></div>
 <script>
 var MODELS = ["DeepSeek-V4-Flash","DeepSeek-V4.1-Flash","DeepSeek-V4-Pro","GLM-5.1","GLM-5.2","GLM-5.3","GLM-5.3-Flash","MiniMax-M2.5","MiniMax-M2.7","Qwen3.8-27B","Kimi-K2.5","Kimi-K2.6","auto"];
-var API_URL = "/api/v1/chat";
+var basePath = "";
+var m = window.location.pathname.match(/^(\/app\/[^\/]+)/);
+if (m) basePath = m[1];
+var API_URL = basePath + "/api/v1/chat";
 var sessions = [];
 var activeId = null;
 var inputVal = "";
