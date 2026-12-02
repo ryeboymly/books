@@ -66,10 +66,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 <body>
 <div id="app"></div>
 <script>
-// 全局变量
 var MODELS = ["DeepSeek-V4-Flash","DeepSeek-V4.1-Flash","DeepSeek-V4-Pro","GLM-5.1","GLM-5.2","GLM-5.3","GLM-5.3-Flash","MiniMax-M2.5","MiniMax-M2.7","Qwen3.8-27B","Kimi-K2.5","Kimi-K2.6","auto"];
-var API_URL = "https://aigate.catl.com/v1/chat/completions";
-var API_KEY = "sk-yQ9yi0Dm7EXLJKDFrGxfbabyATYjtQwtf4kV4hRT4zsi2haT";
+var API_URL = "/api/v1/chat";
 var sessions = [];
 var activeId = null;
 var inputVal = "";
@@ -77,7 +75,6 @@ var modelVal = "auto";
 var streaming = false;
 var abortCtrl = null;
 
-// 加载存储
 try {
   var s = localStorage.getItem("ai_chat_sessions");
   if (s) sessions = JSON.parse(s);
@@ -250,7 +247,6 @@ function doRender() {
   var root = $("app");
   root.innerHTML = "";
 
-  // Sidebar
   var sb = createEl("div", {id: "sidebar"});
   var sbh = createEl("div", {className: "hd"});
   sbh.appendChild(createEl("button", {onclick: newSession}, "+ 新建对话"));
@@ -271,14 +267,12 @@ function doRender() {
   }
   sb.appendChild(sl);
 
-  // Main
   var mn = createEl("div", {id: "main"});
   var active = null;
   for (var ai = 0; ai < sessions.length; ai++) {
     if (sessions[ai].id === activeId) { active = sessions[ai]; break; }
   }
 
-  // Header
   var hd = createEl("div", {id: "mhead"});
   hd.appendChild(createEl("div", {className: "tt"}, active ? active.title : "AI 对话助手"));
   var ctl = createEl("div", {className: "ctl"});
@@ -295,7 +289,6 @@ function doRender() {
   hd.appendChild(ctl);
   mn.appendChild(hd);
 
-  // Messages
   var ma = createEl("div", {id: "msgs"});
   if (!active || active.messages.length === 0) {
     var em = createEl("div", {className: "empty"});
@@ -324,7 +317,6 @@ function doRender() {
   }
   mn.appendChild(ma);
 
-  // Input
   var ia = createEl("div", {id: "input"});
   var row = createEl("div", {className: "row"});
   var ta = createEl("textarea", {
@@ -383,6 +375,15 @@ function doStop() {
   doRender();
 }
 
+function getAuthToken() {
+  try {
+    if (window.__EMBED_CONFIG__ && window.__EMBED_CONFIG__.token) {
+      return window.__EMBED_CONFIG__.token;
+    }
+  } catch(e) {}
+  return "";
+}
+
 function doSend() {
   var text = inputVal.trim();
   if (!text || streaming) return;
@@ -394,7 +395,6 @@ function doSend() {
     activeId = sid;
   }
 
-  // Build history
   var sess = null;
   for (var i = 0; i < sessions.length; i++) {
     if (sessions[i].id === sid) { sess = sessions[i]; break; }
@@ -411,7 +411,6 @@ function doSend() {
     }
   }
 
-  // Add messages
   for (var m = 0; m < sessions.length; m++) {
     if (sessions[m].id === sid) {
       sessions[m].messages.push({role: "user", content: text});
@@ -425,6 +424,10 @@ function doSend() {
   doRender();
   abortCtrl = new AbortController();
 
+  var reqHeaders = {"Content-Type": "application/json"};
+  var authToken = getAuthToken();
+  if (authToken) reqHeaders["Authorization"] = authToken;
+
   var body = JSON.stringify({
     model: modelVal,
     messages: history,
@@ -435,10 +438,7 @@ function doSend() {
 
   fetch(API_URL, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": "Bearer " + API_KEY
-    },
+    headers: reqHeaders,
     body: body,
     signal: abortCtrl.signal
   }).then(function(resp) {
@@ -517,7 +517,6 @@ function doSend() {
   });
 }
 
-// 启动
 doRender();
 </script>
 </body>
