@@ -3,7 +3,7 @@
 > **整合来源**：LobeChat（UI 设计）+ NextChat（流式逻辑）+ Monte9（工程结构）  
 > **技术栈**：Next.js 14 App Router + React 18 + Tailwind CSS  
 > **AI 网关**：`aigate.catl.com/v1`（OpenAI 兼容接口）  
-> **文档版本**：v1.4（自足版 + 审计修复 + 记忆融合）
+> **文档版本**：v1.5（自足版 + 审计修复 + 记忆融合 + 部署补丁）
 > **本版目标**：拿到本文档即可从零写出可运行工程，无需再查外部资料  
 > **更新日期**：2026-12-04  
 
@@ -1570,6 +1570,13 @@ data: [DONE]
 | 23 | `next.config.mjs` | Monte9 | Next.js 配置（含动态 basePath） |
 | 24 | `package.json` | Monte9 | 依赖配置 |
 | 25 | `.env.local` | 新建 | 环境变量（从 `.env.example` 复制） |
+| 26 | `src/components/MarkdownCode.tsx` | 新建 | markdown 代码渲染适配层（12.2） |
+| 27 | `src/lib/db.ts` | 新建 | SQLite 连接与建表（16.3.3） |
+| 28 | `src/app/api/conversations/route.ts` | 新建 | 会话列表与新建（16.3.4） |
+| 29 | `src/app/api/conversations/[id]/route.ts` | 新建 | 会话消息读取与删除（16.3.4） |
+| 30 | `src/app/api/memories/extract/route.ts` | 新建 | 记忆抽取（16.3.6） |
+| 31 | `src/app/error.tsx` / `loading.tsx` | 新建 | 兜底页（12.12） |
+| 32 | `src/lib/rate-limit.ts` | 新建 | 频率限制（13.3） |
 
 ---
 
@@ -1583,7 +1590,7 @@ data: [DONE]
 
 **v1.3 说明：第 12 章的修复包优先级高于本表，冲突时以第 12 章为准。**
 
-**先看一条总原则：目录树里出现的文件，不等于都要建。** 下列 30 项已剔除原 v1.1 中的两个幽灵文件（`ModelSelector.tsx`、`DeepThinkToggle.tsx`）——模型选择器和深度思考开关已经内联在 `InputArea` 里（3.5），单独建了也不会被引用。
+**先看一条总原则：目录树里出现的文件，不等于都要建。** 下列 32 项已剔除原 v1.1 中的两个幽灵文件（`ModelSelector.tsx`、`DeepThinkToggle.tsx`）——模型选择器和深度思考开关已经内联在 `InputArea` 里（3.5），单独建了也不会被引用。
 
 | # | 文件 | 状态 | 代码位置 / 说明 |
 |---|------|------|----------------|
@@ -1615,6 +1622,10 @@ data: [DONE]
 | 26 | `tsconfig.json` | **自写** | 10.6.2（`@/` 别名必须配，否则全项目报错） |
 | 27 | `package.json` | 已给 | 2.2 |
 | 28 | `.env.local` | 已给 | 6.1，从 `.env.example` 复制 |
+| 29 | `src/lib/db.ts` | **自写** | 16.3.3（采用方案 A 时必须建） |
+| 30 | `src/app/api/conversations/route.ts` | **自写** | 16.3.4 |
+| 31 | `src/app/api/conversations/[id]/route.ts` | **自写** | 16.3.4 |
+| 32 | `src/app/api/memories/extract/route.ts` | **自写** | 16.3.6 |
 
 **开工顺序**：先建 26 号 `tsconfig.json` → 27 号 `package.json` → 25 号 `postcss.config.js` → 23 号 `tailwind.config.ts` → 24 号 `next.config.mjs`，再建 `src/types`、`src/lib`，最后组件与页面。**顺序反了会出现一堆找不到模块的报错，那些不是代码错误。**
 
@@ -2842,30 +2853,43 @@ if (!allow(who)) return json({ error: 'too many requests' }, 429);
 配合 2.5 的 `output: 'standalone'`：
 
 ```dockerfile
-FROM node:20-alpine AS deps
+# 用 slim（glibc）而不是 alpine（musl）：better-sqlite3 的预编译包只覆盖 glibc，
+# alpine 下每次都要现编译，还得额外装 python3/make/g++。
+FROM node:20-slim AS deps
 WORKDIR /app
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json* ./
 RUN npm ci
 
-FROM node:20-alpine AS builder
+FROM node:20-slim AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:20-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
-RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
+RUN groupadd -r nodejs && useradd -r -g nodejs nextjs
+
+# 关键：先建数据目录并交给运行用户，否则 USER nextjs 之后无法创建 SQLite 文件
+RUN mkdir -p /app/data && chown -R nextjs:nodejs /app/data
+
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+
 USER nextjs
+VOLUME ["/app/data"]
 EXPOSE 3000
 CMD ["node", "server.js"]
 ```
+
+> 三个必查点：① 基础镜像必须是 glibc（slim/debian），alpine 会在 `npm ci` 阶段编译失败；② `/app/data` 必须先 `chown` 给 `nextjs`，否则 `db.ts` 的 `mkdirSync` 抛 `EACCES`；③ 必须声明 `VOLUME` 或 compose 挂载，否则容器重建记忆全丢。
 
 ### 14.2 `start.sh`
 
@@ -2888,6 +2912,9 @@ services:
       AI_GATEWAY_KEY: ${AI_GATEWAY_KEY}
       AI_GATEWAY_BASE: ${AI_GATEWAY_BASE:-https://aigate.catl.com/v1}
       APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:-}
+      SQLITE_PATH: /app/data/app.db
+    volumes:
+      - ./data:/app/data
     restart: unless-stopped
 ```
 
@@ -2916,6 +2943,13 @@ NEXT_PUBLIC_BASE_PATH=/a261203zbhw npm run build
 - [ ] 生产环境配了 `APP_ACCESS_TOKEN`，不带口令请求返回 401
 - [ ] 超过 60 条消息或单条 2 万字的请求返回 413
 - [ ] 同一 IP 一分钟第 21 次请求返回 429
+
+**记忆与持久化（仅采用第 16 章时）**
+- [ ] 重启容器后会话与记忆还在（`/app/data` 已挂 volume）
+- [ ] 同一会话 5 分钟内连续发消息，只触发一次抽取
+- [ ] 抽出来的记忆是「事实」不是「提问」，人工抽检 10 条
+- [ ] 删除会话后，`memories` 里 `source_conv` 对应的记录一并消失
+- [ ] 新写入的记忆能在下一轮被召回（不要被已用记忆挤到 200 条之外）
 
 **部署**
 - [ ] 容器内只有运行时环境变量，镜像里没有 key
@@ -3029,6 +3063,14 @@ CREATE INDEX IF NOT EXISTS idx_memories_user ON memories(user_id, last_used_at);
 - **一条记忆一句话**，不做长文档切片。切片是给知识库用的，不是给“记住你是谁”用的。
 - **`source_conv` 保留来源**，用户要求删某段对话时能连带删掉它产生的记忆。
 
+#### 16.3.2.1 单用户假设（必须知道）
+
+本章全部代码把 `user_id` 写死为 `'local'`，与第 13 章那个「只防误用」的口令方案配套。这意味着：**同一台部署上的所有人共享会话与记忆。**
+
+- 内部小范围试用：可以接受，但要在产品说明里写清楚。
+- 要区分到人：第 13 章的口令换成每人一个，请求进来时用 `sha256(token).slice(0,16)` 当 `user_id`，所有 SQL 的 `'local'` 换成该值。
+- 要真正多用户：接公司 SSO，`user_id` 用员工号，别自建账号体系。
+
 #### 16.3.3 `src/lib/db.ts`
 
 ```typescript
@@ -3099,7 +3141,17 @@ import db from '@/lib/db';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const USER_ID = 'local';
+
+/** 所有读写都带 user_id 条件，避免知道 id 就能读别人的会话 */
+function owns(id: string): boolean {
+  return !!db.prepare(`SELECT 1 FROM conversations WHERE id = ? AND user_id = ? LIMIT 1`)
+    .get(id, USER_ID);
+}
+
 export async function GET(_: Request, { params }: { params: { id: string } }) {
+  if (!owns(params.id)) return Response.json({ error: 'not found' }, { status: 404 });
+
   const messages = db.prepare(
     `SELECT id, role, content, created_at AS createdAt FROM messages
      WHERE conversation_id = ? ORDER BY created_at ASC`,
@@ -3108,98 +3160,244 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 }
 
 export async function DELETE(_: Request, { params }: { params: { id: string } }) {
+  if (!owns(params.id)) return Response.json({ error: 'not found' }, { status: 404 });
+
   const tx = db.transaction((id: string) => {
     db.prepare(`DELETE FROM messages WHERE conversation_id = ?`).run(id);
-    db.prepare(`DELETE FROM conversations WHERE id = ?`).run(id);
-    db.prepare(`DELETE FROM memories WHERE source_conv = ?`).run(id);
+    db.prepare(`DELETE FROM conversations WHERE id = ? AND user_id = ?`).run(id, USER_ID);
+    db.prepare(`DELETE FROM memories WHERE source_conv = ? AND user_id = ?`).run(id, USER_ID);
   });
   tx(params.id);
   return Response.json({ ok: true });
 }
 ```
 
-#### 16.3.5 在聊天路由里落库 + 召回记忆
+#### 16.3.5 聊天路由最终版（召回 + 落库 + 流式解析）
 
-在 12.7 的 `route.ts` 里插入三段逻辑（其余不动）：
+**整段替换 12.7 的 `route.ts`。** 这一版把召回、用户消息落库、助手回复落库、SSE 有状态解析都放进去了，不再需要额外拼补丁。
 
 ```typescript
-// 顶部
-import db from '@/lib/db';
+// src/app/api/v1/chat/route.ts
+import { NextRequest } from 'next/server';
 import { randomUUID } from 'node:crypto';
+import db from '@/lib/db';
 
-// ① 召回：放在入参校验之后、fetch 之前
-const userId = 'local';
-const lastUserText = String((messages as Array<{ role: string; content: string }>)
-  .filter((m) => m.role === 'user').at(-1)?.content ?? '');
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-const candidates = db.prepare(
-  `SELECT id, content, keywords, last_used_at AS lastUsedAt FROM memories
-   WHERE user_id = ? ORDER BY last_used_at DESC NULLS LAST LIMIT 200`,
-).all(userId) as Array<{ id: string; content: string; keywords: string; lastUsedAt: number | null }>;
+const MAX_MESSAGES = 60;
+const MAX_CONTENT = 20000;
+const UPSTREAM_TIMEOUT_MS = 120_000;
+const USER_ID = 'local';
 
-const picked = candidates
-  .map((m) => {
-    let score = 0;
-    for (const kw of m.keywords.split(/\s+/).filter(Boolean)) {
-      if (kw.length >= 2 && lastUserText.includes(kw)) score += 2;
+function gatewayBase(): string {
+  return (process.env.AI_GATEWAY_BASE ?? 'https://aigate.catl.com/v1').replace(/\/+$/, '');
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+/** 有状态 SSE 增量解析：跨 TCP 块的半行会留在 buffer 里等下一次 */
+class SseDeltaExtractor {
+  private buffer = '';
+
+  push(chunk: string): string {
+    this.buffer += chunk;
+    const lines = this.buffer.split('\n');
+    this.buffer = lines.pop() ?? '';
+    let out = '';
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t.startsWith('data:')) continue;
+      const payload = t.slice(5).trim();
+      if (!payload || payload === '[DONE]') continue;
+      try {
+        const parsed = JSON.parse(payload);
+        out += parsed.choices?.[0]?.delta?.content ?? '';
+      } catch {
+        /* 半包或非 JSON，跳过 */
+      }
     }
-    // 时间衰减：30 天前用过的降权
-    const days = m.lastUsedAt ? (Date.now() - m.lastUsedAt) / 86400000 : 999;
-    score += Math.max(0, 1 - days / 30);
-    return { ...m, score };
-  })
-  .filter((m) => m.score > 0.3)
-  .sort((a, b) => b.score - a.score)
-  .slice(0, 5);
-
-const memoryBlock = picked.length
-  ? `以下是关于当前用户的长期记忆，仅在相关时使用：\n${picked.map((m) => `- ${m.content}`).join('\n')}`
-  : '';
-
-const finalMessages = memoryBlock
-  ? [{ role: 'system', content: memoryBlock }, ...(messages as object[])]
-  : messages;
-
-// ② 落库用户消息：紧随其后
-const convId = String(body.conversation_id ?? '');
-if (convId) {
-  db.prepare(`INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?,?,?,?,?)`)
-    .run(randomUUID(), convId, 'user', lastUserText, Date.now());
-  db.prepare(`UPDATE conversations SET updated_at = ? WHERE id = ?`).run(Date.now(), convId);
-  db.prepare(`UPDATE memories SET last_used_at = ? WHERE id IN (${picked.map(() => '?').join(',') || "''"})`)
-    .run(Date.now(), ...picked.map((m) => m.id));
-}
-
-// ③ 请求体改用 finalMessages，并在流结束后落助手回复
-// body: JSON.stringify({ model, messages: finalMessages, stream: true, ... })
-
-// 在 ReadableStream 的 finally 里累积并写库：
-let assistantText = '';
-const decoder = new TextDecoder();
-// 循环内：assistantText += decoder.decode(value, { stream: true });
-// 但 value 是 SSE 原文，需要解析 data: 行取 delta.content，见下
-```
-
-助手回复落库要解析 SSE。用一个小工具，在透传时顺手抽取：
-
-```typescript
-function extractDelta(sseChunk: string): string {
-  let out = '';
-  for (const line of sseChunk.split('\n')) {
-    const t = line.trim();
-    if (!t.startsWith('data:')) continue;
-    const payload = t.slice(5).trim();
-    if (!payload || payload === '[DONE]') continue;
-    try {
-      const j = JSON.parse(payload);
-      out += j.choices?.[0]?.delta?.content ?? '';
-    } catch { /* 跳过半包 */ }
+    return out;
   }
-  return out;
+}
+
+export async function POST(req: NextRequest) {
+  // 1. 口令
+  const required = process.env.APP_ACCESS_TOKEN;
+  if (required) {
+    const got = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+    if (got !== required) return json({ error: 'unauthorized' }, 401);
+  }
+
+  // 2. 入参
+  let body: {
+    model?: string;
+    messages?: unknown;
+    reasoning_effort?: string;
+    conversation_id?: string;
+  };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'invalid json body' }, 400);
+  }
+
+  const messages = body.messages as Array<{ role: string; content: string }> | undefined;
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return json({ error: 'messages is required' }, 400);
+  }
+  if (messages.length > MAX_MESSAGES) {
+    return json({ error: `messages exceeds ${MAX_MESSAGES}` }, 413);
+  }
+  for (const m of messages) {
+    if (typeof m?.content !== 'string' || m.content.length > MAX_CONTENT) {
+      return json({ error: `single message exceeds ${MAX_CONTENT} chars` }, 413);
+    }
+  }
+
+  const key = process.env.AI_GATEWAY_KEY;
+  if (!key) return json({ error: 'AI_GATEWAY_KEY not configured' }, 500);
+
+  const convId = String(body.conversation_id ?? '');
+  const lastUserText = String([...messages].reverse().find((m) => m.role === 'user')?.content ?? '');
+
+  // 3. 召回：新记忆也要能进候选，所以用 COALESCE 兜住 last_used_at 为空的情况
+  const candidates = db.prepare(
+    `SELECT id, content, keywords, last_used_at AS lastUsedAt
+     FROM memories
+     WHERE user_id = ?
+     ORDER BY COALESCE(last_used_at, created_at) DESC
+     LIMIT 200`,
+  ).all(USER_ID) as Array<{ id: string; content: string; keywords: string; lastUsedAt: number | null }>;
+
+  const picked = candidates
+    .map((m) => {
+      let score = 0;
+      for (const kw of m.keywords.split(/\s+/).filter(Boolean)) {
+        if (kw.length >= 2 && lastUserText.includes(kw)) score += 2;
+      }
+      const days = m.lastUsedAt ? (Date.now() - m.lastUsedAt) / 86400000 : 30;
+      score += Math.max(0, 1 - days / 30) * 0.5;
+      return { ...m, score };
+    })
+    .filter((m) => m.score > 0.2)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+
+  const memoryBlock = picked.length
+    ? `以下是关于当前用户的长期记忆，仅在相关时使用，不要主动复述：\n${picked
+        .map((m) => `- ${m.content}`)
+        .join('\n')}`
+    : '';
+
+  const finalMessages = memoryBlock
+    ? [{ role: 'system', content: memoryBlock }, ...messages]
+    : messages;
+
+  // 4. 用户消息落库
+  if (convId) {
+    db.prepare(
+      `INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?,?,?,?,?)`,
+    ).run(randomUUID(), convId, 'user', lastUserText, Date.now());
+    db.prepare(`UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ?`)
+      .run(Date.now(), convId, USER_ID);
+
+    if (picked.length) {
+      const placeholders = picked.map(() => '?').join(',');
+      db.prepare(`UPDATE memories SET last_used_at = ? WHERE id IN (${placeholders})`)
+        .run(Date.now(), ...picked.map((m) => m.id));
+    }
+  }
+
+  // 5. 上游请求
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  req.signal.addEventListener('abort', () => controller.abort());
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${gatewayBase()}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: body.model || 'DeepSeek-V4-Pro',
+        messages: finalMessages,
+        stream: true,
+        ...(body.reasoning_effort ? { reasoning_effort: body.reasoning_effort } : {}),
+      }),
+      signal: controller.signal,
+    });
+  } catch {
+    clearTimeout(timer);
+    return json({ error: 'gateway unreachable or timeout' }, 502);
+  }
+
+  if (!upstream.ok) {
+    clearTimeout(timer);
+    const text = await upstream.text().catch(() => '');
+    return json({ error: true, message: text.slice(0, 500) }, upstream.status);
+  }
+  if (!upstream.body) {
+    clearTimeout(timer);
+    return json({ error: 'gateway returned empty stream' }, 502);
+  }
+
+  // 6. 透传 + 顺手抽取助手文本
+  const reader = upstream.body.getReader();
+  const decoder = new TextDecoder();
+  const extractor = new SseDeltaExtractor();
+  let assistantText = '';
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(c) {
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          c.enqueue(value);
+          assistantText += extractor.push(decoder.decode(value, { stream: true }));
+        }
+      } catch (e) {
+        c.error(e);
+      } finally {
+        clearTimeout(timer);
+        if (convId && assistantText.trim()) {
+          try {
+            db.prepare(
+              `INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?,?,?,?,?)`,
+            ).run(randomUUID(), convId, 'assistant', assistantText, Date.now());
+            db.prepare(`UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ?`)
+              .run(Date.now(), convId, USER_ID);
+          } catch {
+            /* 落库失败不影响已经发出去的回复 */
+          }
+        }
+        try { c.close(); } catch { /* 已关闭 */ }
+      }
+    },
+    cancel(reason) {
+      clearTimeout(timer);
+      controller.abort(reason);
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
 }
 ```
 
-> SSE 分块可能把一行斩成两半，严格做法要保留一个跨块缓冲。内网够用时可以先接受偶发丢字；要严谨就把 `extractDelta` 改成带 `buffer` 的有状态解析器。
+> 与 12.7 的差别只有四处：`finalMessages` 带记忆、请求前后各写一次库、`SseDeltaExtractor` 处理跨块半行、落库失败被吞掉不打断输出。**不要在两处同时保留旧版 `route.ts`，只留这一份。**
 
 #### 16.3.6 记忆抽取（每轮结束后异步跑）
 
@@ -3218,9 +3416,19 @@ const PROMPT = `从下面这段对话里抽取关于用户的长期事实，最�
 每条一句话，不超过 30 字，并给 1-3 个用于检索的关键词。
 只输出 JSON 数组，形如 [{"content":"...","keywords":["...","..."]}]，不要任何解释。`;
 
+// 节流：同一会话 5 分钟内只抽一次，否则每轮对话都要多打一次 LLM
+const lastRun = new Map<string, number>();
+const MIN_INTERVAL_MS = 5 * 60_000;
+
 export async function POST(req: NextRequest) {
   const { conversationId } = await req.json().catch(() => ({ conversationId: '' }));
   if (!conversationId) return Response.json({ ok: false }, { status: 400 });
+
+  const now = Date.now();
+  if (now - (lastRun.get(conversationId) ?? 0) < MIN_INTERVAL_MS) {
+    return Response.json({ ok: true, skipped: true });
+  }
+  lastRun.set(conversationId, now);
 
   const rows = db.prepare(
     `SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 20`,
@@ -3269,6 +3477,8 @@ export async function POST(req: NextRequest) {
 ```
 
 #### 16.3.7 前端改造点
+
+> **与 12.9 的关系（二选一，不要并存）**：采用方案 A 时，用 16.3.7 替换 12.9 中「用 `useLocalStorage` 存消息」的那两段；`send` / `run` / `onDone` 的结构仍按 12.9。12.9 的 localStorage 版只在「不做后端持久化」时使用。
 
 | 位置 | 改什么 |
 |------|--------|
@@ -3353,8 +3563,9 @@ const memoryBlock = found.results.length
   ? `关于用户的长期记忆：\n${found.results.map((r) => `- ${r.memory}`).join('\n')}`
   : '';
 
-// 清空
-await memory.deleteAll({ userId: 'local' });
+// 清空（deleteAll 在不同版本里方法名不一致，用 getAll + delete 更稳）
+const all = await memory.getAll({ userId: 'local' });
+for (const item of all) await memory.delete(item.id);
 ```
 
 #### 16.4.3 三个必须先验证的前提
@@ -3401,3 +3612,23 @@ await memory.deleteAll({ userId: 'local' });
 | 新增 16.4 | 方案 B mem0 接入：`mem0ai` 安装、`Memory` 配置、三个调用点、三个前置验证 |
 | 新增 16.5 | 选型判据与「不要并行」的结论 |
 | 新增 16.6 | 记忆的隐私边界与删除能力 |
+
+---
+
+## 附录 G：v1.5 审计修复记录
+
+| 项 | 问题 | 修复 |
+|---|---|---|
+| P0-1 | Dockerfile `USER nextjs` 后 `/app` 不可写，SQLite 建库失败 | 加 `mkdir /app/data` + `chown`，声明 `VOLUME` |
+| P0-2 | alpine 缺构建工具，`better-sqlite3` 装不上 | 基础镜像改 `node:20-slim`，deps 阶段装 `python3 make g++` |
+| P0-3 | 第 8 章对照表缺 4 个新增文件 | 补到 32 项，标注章节 |
+| P0-4 | 12.9 与 16.3.7 两套 `useChat` 并存 | 16.3.7 标明二选一 |
+| P1-5 | 新记忆 `last_used_at` 为 NULL，被 `NULLS LAST` 挤出候选 | 改 `COALESCE(last_used_at, created_at)` |
+| P1-6 | 记忆抽取每轮调一次 LLM | 同会话 5 分钟节流 |
+| P1-7 | `user_id` 写死未说明 | 新增 16.3.2.1 单用户假设与改造路径 |
+| P1-8 | `[id]` 路由无归属校验 | 加 `owns()` 与 404 |
+| P1-9 | 助手回复落库只有注释，SSE 跨块丢字 | 给出完整 `route.ts` 与有状态 `SseDeltaExtractor` |
+| P2-10 | mem0 `deleteAll` 方法名未验证 | 改为 `getAll` + 逐条 `delete` |
+| P2-11 | 第 15 章缺记忆检查项 | 补 5 条 |
+| P2-12 | `body` 类型缺 `conversation_id` | 完整版已含 |
+| P2-13 | 附录 C 缺新增文件 | 补到 32 项 |
