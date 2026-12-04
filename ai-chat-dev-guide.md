@@ -3,7 +3,8 @@
 > **整合来源**：LobeChat（UI 设计）+ NextChat（流式逻辑）+ Monte9（工程结构）  
 > **技术栈**：Next.js 14 App Router + React 18 + Tailwind CSS  
 > **AI 网关**：`aigate.catl.com/v1`（OpenAI 兼容接口）  
-> **文档版本**：v1.1（完整版）  
+> **文档版本**：v1.2（自足版，可直接交付执行）
+> **本版目标**：拿到本文档即可从零写出可运行工程，无需再查外部资料  
 > **更新日期**：2026-12-04  
 
 ---
@@ -17,6 +18,10 @@
 5. [核心代码实现](#5-核心代码实现)
 6. [环境变量与部署](#6-环境变量与部署)
 7. [参考项目源码索引](#7-参考项目源码索引)
+8. [文件—实现对照表](#8-文件实现对照表执行方必读)
+9. [从零到跑通](#9-从零到跑通)
+10. [组件与 Hook 接口契约](#10-组件与-hook-接口契约)
+11. [参考项目源码搬用说明](#11-参考项目源码搬用说明)
 
 ---
 
@@ -57,10 +62,8 @@ ai-chat/
 ├── src/
 │   ├── app/                          # Next.js App Router
 │   │   ├── layout.tsx                # 根布局
-│   │   ├── page.tsx                  # 首页（重定向到 /chat）
+│   │   ├── page.tsx                  # 对话主页面（根路由，不建 chat/page.tsx）
 │   │   ├── globals.css               # 全局样式 + Tailwind 指令
-│   │   ├── chat/
-│   │   │   └── page.tsx              # 对话页面
 │   │   └── api/
 │   │       └── v1/
 │   │           ├── chat/
@@ -73,8 +76,6 @@ ai-chat/
 │   │   ├── MessageItem.tsx           # 单条消息
 │   │   ├── CodeBlock.tsx             # 代码块（高亮 + 复制）
 │   │   ├── InputArea.tsx             # 胶囊输入框
-│   │   ├── ModelSelector.tsx         # 模型选择器
-│   │   ├── DeepThinkToggle.tsx       # 深度思考开关
 │   │   └── EmptyState.tsx            # 空状态欢迎页
 │   ├── hooks/                        # 自定义 Hooks（参考 Monte9 hooks 拆分）
 │   │   ├── useChat.ts                # 对话逻辑（流式接收 + 消息管理）
@@ -95,7 +96,7 @@ ai-chat/
 ├── .env.local                        # 环境变量
 ├── tailwind.config.ts                # Tailwind 配置
 ├── postcss.config.js
-├── next.config.js
+├── next.config.mjs
 ├── package.json
 └── tsconfig.json
 ```
@@ -239,18 +240,24 @@ html, body {
 }
 ```
 
-### 2.5 next.config.js
+### 2.5 next.config.mjs
+
+`basePath` 与 `assetPrefix` 必须**同时**设，只设前者会让 `/_next/*` 静态资源 404，表现为全屏白页。
 
 ```javascript
 /** @type {import('next').NextConfig} */
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
 const nextConfig = {
   reactStrictMode: true,
-  // 如果部署在子路径下，需要配置 basePath
-  // basePath: '/a261203zbhw',
+  output: 'standalone',
+  ...(basePath ? { basePath, assetPrefix: basePath } : {}),
 };
 
-module.exports = nextConfig;
+export default nextConfig;
 ```
+
+> 部署在根路径时不设环境变量即可；部署在公司子路径（如 `/a261203zbhw`）时，构建前设 `NEXT_PUBLIC_BASE_PATH=/a261203zbhw`，且前端所有请求用相对路径（`/api/v1/chat`），不要写死域名。
 
 ---
 
@@ -1053,6 +1060,8 @@ export const DEFAULT_MODEL = 'DeepSeek-V4-Pro';
 
 ### 5.4 useChat Hook（对话主逻辑）
 
+> ⚠️ **本节代码有两处竞态，不要直接照抄。以第 10.7 节的整段替换版为准。**
+
 ```typescript
 // src/hooks/useChat.ts
 
@@ -1314,21 +1323,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 ```
 
 ```typescript
-// src/app/page.tsx — 首页重定向到 /chat
-
-import { redirect } from 'next/navigation';
-
-export default function Home() {
-  redirect('/chat');
-}
+// src/app/page.tsx
+// 根路由直接渲染主页面，完整实现见 5.10，不做重定向。
 ```
 
-> ⚠️ **平台注意**：如果部署在大头虾平台，`page.tsx` 中使用 `redirect` 可能导致 401。替代方案：直接在 `page.tsx` 中渲染 `<ChatPage />`，不使用路由跳转。
+> **本版不采用 `redirect('/chat')`**：一是多一跳，跳转期间白屏；二是部分托管平台对服务端 `redirect` 处理不一致，会出现 401 或重定向循环。根路径直接出页面最稳。若确实需要 `/chat` 这个地址，把 5.10 的代码原样复制到 `src/app/chat/page.tsx` 即可，根 `page.tsx` 仍然保留。
 
 ### 5.10 主页面
 
 ```typescript
-// src/app/chat/page.tsx
+// src/app/page.tsx
 
 'use client';
 
@@ -1522,9 +1526,8 @@ data: [DONE]
 | # | 文件路径 | 来源 | 说明 |
 |---|----------|------|------|
 | 1 | `src/app/layout.tsx` | 新建 | 根布局 |
-| 2 | `src/app/page.tsx` | 新建 | 首页重定向 |
+| 2 | `src/app/page.tsx` | 新建 | 对话主页面（根路由） |
 | 3 | `src/app/globals.css` | 新建 | 全局样式 + Tailwind 指令 |
-| 4 | `src/app/chat/page.tsx` | 新建 | 对话主页面 |
 | 5 | `src/app/api/v1/chat/route.ts` | NextChat | 流式对话 API 代理 |
 | 6 | `src/app/api/v1/usage/route.ts` | 新建 | Token 用量查询 |
 | 7 | `src/components/Sidebar.tsx` | Monte9+LobeChat | 侧边栏 |
@@ -1543,10 +1546,458 @@ data: [DONE]
 | 20 | `src/lib/stream.ts` | NextChat | 流式解析工具函数 |
 | 21 | `src/types/index.ts` | 新建 | 类型定义 |
 | 22 | `tailwind.config.ts` | Monte9 | Tailwind 配置 |
-| 23 | `next.config.js` | Monte9 | Next.js 配置 |
+| 23 | `next.config.mjs` | Monte9 | Next.js 配置（含动态 basePath） |
 | 24 | `package.json` | Monte9 | 依赖配置 |
-| 25 | `.env.local` | 新建 | 环境变量 |
+| 25 | `.env.local` | 新建 | 环境变量（从 `.env.example` 复制） |
 
 ---
 
 *本文档基于 LobeChat (86K⭐)、NextChat (89K⭐)、Monte9 (119⭐) 三个开源项目的源码分析整理。*
+
+---
+
+## 8. 文件—实现对照表（执行方必读）
+
+本表是本文档的唯一进度基准。标记「已给」的文件，代码在对应章节，逐字使用；标记「自写」的文件，接口契约在第 10 章，按契约实现，不要自创签名。
+
+**先看一条总原则：目录树里出现的文件，不等于都要建。** 下列 30 项已剔除原 v1.1 中的两个幽灵文件（`ModelSelector.tsx`、`DeepThinkToggle.tsx`）——模型选择器和深度思考开关已经内联在 `InputArea` 里（3.5），单独建了也不会被引用。
+
+| # | 文件 | 状态 | 代码位置 / 说明 |
+|---|------|------|----------------|
+| 1 | `src/app/layout.tsx` | 已给 | 5.9 |
+| 2 | `src/app/page.tsx` | 已给 | 5.10（**根路由，不要再建 `app/chat/page.tsx`**） |
+| 3 | `src/app/globals.css` | 已给 | 2.4 |
+| 4 | `src/app/api/v1/chat/route.ts` | 已给 | 4.2 |
+| 5 | `src/app/api/v1/usage/route.ts` | 已给 | 5.8 |
+| 6 | `src/components/Sidebar.tsx` | 已给 | 3.4 |
+| 7 | `src/components/ChatArea.tsx` | 已给 | 3.7 |
+| 8 | `src/components/MessageItem.tsx` | 已给 | 3.6 |
+| 9 | `src/components/CodeBlock.tsx` | 已给 | 3.9 |
+| 10 | `src/components/InputArea.tsx` | 已给 | 3.5（内含模型选择器与深度思考开关） |
+| 11 | `src/components/EmptyState.tsx` | 已给 | 3.8 |
+| 12 | `src/hooks/useChat.ts` | 已给 | 5.4，**但必须用 10.7 的整段替换版**（原文有两处竞态） |
+| 13 | `src/hooks/useConversations.ts` | 已给 | 5.5 |
+| 14 | `src/hooks/useStreaming.ts` | 已给 | 4.3，**打 10.7 修正 3 的补丁** |
+| 15 | `src/hooks/useAutoResizeTextArea.ts` | 已给 | 5.6，直接可用 |
+| 16 | `src/hooks/useLocalStorage.ts` | 已给 | 5.7，直接可用 |
+| 17 | `src/lib/utils.ts` | 已给 | 5.2 |
+| 18 | `src/lib/models.ts` | 已给 | 5.3 |
+| 19 | `src/lib/stream.ts` | 已给 | 4.4 |
+| 20 | `src/lib/gateway.ts` | **自写** | 10.5 完整实现（供 route.ts 复用，可选） |
+| 21 | `src/store/chatStore.ts` | **可选** | 10.4；与 `useConversations` 二选一，不要同时用 |
+| 22 | `src/types/index.ts` | 已给 | 5.1 |
+| 23 | `tailwind.config.ts` | 已给 | 2.3 |
+| 24 | `next.config.mjs` | 已给 | 2.5（v1.2 已改为 .mjs + 动态 basePath） |
+| 25 | `postcss.config.js` | **自写** | 10.6.1 |
+| 26 | `tsconfig.json` | **自写** | 10.6.2（`@/` 别名必须配，否则全项目报错） |
+| 27 | `package.json` | 已给 | 2.2 |
+| 28 | `.env.local` | 已给 | 6.1，从 `.env.example` 复制 |
+
+**开工顺序**：先建 26 号 `tsconfig.json` → 27 号 `package.json` → 25 号 `postcss.config.js` → 23 号 `tailwind.config.ts` → 24 号 `next.config.mjs`，再建 `src/types`、`src/lib`，最后组件与页面。**顺序反了会出现一堆找不到模块的报错，那些不是代码错误。**
+
+---
+
+## 9. 从零到跑通
+
+### 9.1 前置条件
+
+- Node.js ≥ 18.17（Next.js 14 硬要求），建议 20 LTS
+- npm ≥ 9
+- 一个可用的 `AI_GATEWAY_KEY`（没有 key 时页面能开，发消息会 401）
+- 内网可访问 `aigate.catl.com`
+
+### 9.2 命令序列
+
+```bash
+# 1. 建工程并进入
+mkdir ai-chat && cd ai-chat
+
+# 2. 按第 8 章清单创建目录（缺一层都会导致 import 失败）
+mkdir -p src/app/api/v1/chat src/app/api/v1/usage \
+         src/components src/hooks src/lib src/store src/types public
+
+# 3. 写入 package.json（2.2）、tsconfig.json（10.6.2）、postcss.config.js（10.6.1）、
+#    tailwind.config.ts（2.3）、next.config.mjs（2.5）、.env.example（6.1）
+
+# 4. 安装依赖
+npm install
+
+# 5. 配置密钥
+cp .env.example .env.local
+# 编辑 .env.local，填入真实 AI_GATEWAY_KEY
+
+# 6. 启动开发服务器
+npm run dev
+# 打开 http://localhost:3000
+
+# 7. 构建验证（部署前必做）
+npm run build && npm start
+```
+
+> 文档不给 `npm install` 这一步会直接卡死执行方——依赖没装，`next` 命令不存在，所有报错都是 `command not found`。
+
+### 9.3 验收清单
+
+按顺序勾，任何一项不过就不算完成：
+
+- [ ] `npm run build` 零错误、零 TS 报错
+- [ ] 首页打开无白屏，能看到空状态欢迎页与输入框
+- [ ] 侧边栏能新建会话，刷新后会话还在（localStorage 生效）
+- [ ] 输入「你好」回车，回复逐字出现，不是一次性蹦出
+- [ ] 回复过程中点「停止」，输出立即中断
+- [ ] 切换模型后，请求体里的 `model` 字段跟着变（看 Network 面板）
+- [ ] 打开深度思考，请求体出现 `reasoning_effort`，思考内容与正式回复分开显示
+- [ ] 刷新页面后消息记录仍在
+- [ ] 浏览器 Network 里搜不到 `sk-` 开头的字符串（Key 没有泄漏到前端）
+
+### 9.4 常见故障对照
+
+| 现象 | 原因 | 处理 |
+|------|------|------|
+| 全屏白页面，控制台 404 | `basePath` 配了但静态资源没带前缀 | 按 2.5 同时设 `basePath` 与 `assetPrefix` |
+| `Module not found: @/types` | `tsconfig.json` 缺 `paths` | 用 10.6.2 的完整版 |
+| 发消息 401 | `.env.local` 没配 key，或进程没重启 | 配好后重启 `npm run dev` |
+| 发消息 500 且返回 HTML | 网关地址写错或被内网代理拦 | 检查 `AI_GATEWAY_BASE`，用 curl 直连验证 |
+| 回复一次性出现 | 客户端没用 `fetchEventSource`，走了普通 fetch | 用 4.3 的实现 |
+| 回复到一半卡住 | 服务端没设 `Cache-Control: no-cache`，被中间层缓冲 | 按 4.2 补响应头 |
+| 打字光标不消失 | 收到 `[DONE]` 后没有真正中断连接 | 见 10.7 修正 3 |
+| 最后几个字丢失 | `onDone` 读的是 React state 快照 | 见 10.7 修正 1 |
+
+---
+
+## 10. 组件与 Hook 接口契约
+
+第 8 章标「自写」的文件，按本节签名实现。**签名是硬约束**，与第 5 章已有代码的调用处一一对应，改了就连不上。
+
+### 10.1 数据契约
+
+```typescript
+// src/types/index.ts
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  model?: string;
+  createdAt: number;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ModelInfo {
+  id: string;                  // 传给网关的 model 字段
+  name: string;                // 界面显示名
+  supportsReasoning: boolean;  // 是否支持深度思考
+}
+```
+
+### 10.2 关于两个"幽灵文件"
+
+原 v1.1 的目录树列了 `ModelSelector.tsx` 与 `DeepThinkToggle.tsx`，但 3.5 的 `InputArea` 已经把两者内联实现（一个 `<select>` 和一个带 `FiZap` 的按钮），主页面 5.10 也把 `models / selectedModel / onModelChange / deepThink / onDeepThinkChange` 全部传给了 `InputArea`。
+
+**结论：这两个文件不要建。** 建了不会被引用，反而会让执行方以为还要额外接线。若后续想把它们拆成独立组件，从 `InputArea` 里把对应 JSX 原样搬出，props 就是同名那几个字段。
+
+### 10.3 组件 Props 契约
+
+| 组件 | Props | 说明 |
+|------|-------|------|
+| `Sidebar` | `conversations, currentId, onSelect, onNew, onDelete, collapsed, onToggle` | 全部必填，`onSelect(id)` |
+| `ChatArea` | `messages, isStreaming, streamingContent, onRegenerate` | `streamingContent` 单独传，不塞进 messages |
+| `MessageItem` | `message: ChatMessage, isStreaming?: boolean` | 单条渲染，Markdown 走 `CodeBlock` |
+| `InputArea` | `value, onChange, onSend, disabled, models, selectedModel, onModelChange, deepThink, onDeepThinkChange` | 九个字段全必填，缺一个模型选择器或开关就不显示 |
+| `EmptyState` | 无 | 纯展示 |
+| `CodeBlock` | `language?: string, value: string` | 由 `react-markdown` 的 `code` 渲染器调用 |
+
+### 10.4 Hook 返回值契约
+
+| Hook | 入参 | 返回 | 调用方 |
+|------|------|------|--------|
+| `useChat(model, deepThink)` | `string, boolean` | `{ messages, isStreaming, streamingContent, send, stop, regenerate, setMessages }` | 主页面 5.10 |
+| `useConversations()` | 无 | `{ conversations, currentId, selectConversation, newConversation, deleteConversation, updateTitle }` | Sidebar + 主页面 |
+| `useStreaming()` | 无 | `{ stream(opts), stop() }` | `useChat` |
+| `useAutoResizeTextArea()` | 无 | `RefObject<HTMLTextAreaElement>` | `InputArea`（直接挂到 `<textarea ref>`） |
+| `useLocalStorage(key, initial)` | `string, T` | `[T, Dispatch<SetStateAction<T>>]` | 主页面两处、`useConversations` |
+
+> 这张表按第 3、5 章的真实代码反推，照抄即可；不要按名字猜接口。
+
+### 10.5 可选：`src/store/chatStore.ts`
+
+**只在放弃 `useConversations`、改用全局状态时使用。两者同时存在会出现「侧边栏有会话、消息不跟着切」的错位。**
+
+```typescript
+'use client';
+
+import { create } from 'zustand';
+import type { ChatMessage, Conversation } from '@/types';
+
+interface ChatState {
+  conversations: Conversation[];
+  messagesByConversation: Record<string, ChatMessage[]>;
+  currentId: string | null;
+  setCurrentId: (id: string | null) => void;
+  upsertConversation: (conversation: Conversation) => void;
+  removeConversation: (id: string) => void;
+  setMessages: (conversationId: string, messages: ChatMessage[]) => void;
+}
+
+export const useChatStore = create<ChatState>((set) => ({
+  conversations: [],
+  messagesByConversation: {},
+  currentId: null,
+  setCurrentId: (id) => set({ currentId: id }),
+  upsertConversation: (conversation) =>
+    set((state) => {
+      const exists = state.conversations.some((c) => c.id === conversation.id);
+      return {
+        conversations: exists
+          ? state.conversations.map((c) => (c.id === conversation.id ? conversation : c))
+          : [conversation, ...state.conversations],
+      };
+    }),
+  removeConversation: (id) =>
+    set((state) => {
+      const next = { ...state.messagesByConversation };
+      delete next[id];
+      return {
+        conversations: state.conversations.filter((c) => c.id !== id),
+        messagesByConversation: next,
+        currentId: state.currentId === id ? null : state.currentId,
+      };
+    }),
+  setMessages: (conversationId, messages) =>
+    set((state) => ({
+      messagesByConversation: { ...state.messagesByConversation, [conversationId]: messages },
+    })),
+}));
+```
+
+### 10.6 配置文件
+
+#### 10.6.1 `postcss.config.js`
+
+```javascript
+module.exports = {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+};
+```
+
+#### 10.6.2 `tsconfig.json`
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
+```
+
+### 10.7 必须替换的 `useChat`（原文有两处竞态）
+
+原文 5.4 有两个真实缺陷：`onDone` 读 `streamingContentRef.current`，React 批量更新下会丢掉最后几个字；`regenerate` 先 `setMessages(prev => prev.slice(0,-1))` 再调 `send`，而 `send` 闭包里还是旧 `messages`，会重复追加一轮。
+
+**用下面这段整体替换 5.4**，其余 hook 不动：
+
+```typescript
+// src/hooks/useChat.ts
+
+'use client';
+
+import { useState, useCallback } from 'react';
+import { useStreaming } from './useStreaming';
+import { generateId } from '@/lib/utils';
+import type { ChatMessage } from '@/types';
+
+export function useChat(model: string, deepThink: boolean) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingContent, setStreamingContent] = useState('');
+  const { stream, stop } = useStreaming();
+
+  // history 由调用方显式传入，避免闭包读到旧的 messages
+  const run = useCallback(
+    async (history: ChatMessage[], userContent: string) => {
+      const userMsg: ChatMessage = {
+        id: generateId(), role: 'user', content: userContent, createdAt: Date.now(),
+      };
+      const assistantMsg: ChatMessage = {
+        id: generateId(), role: 'assistant', content: '', model, createdAt: Date.now(),
+      };
+      const base = [...history, userMsg];
+
+      setMessages([...base, assistantMsg]);
+      setIsStreaming(true);
+      setStreamingContent('');
+
+      let acc = '';
+
+      await stream({
+        url: '/api/v1/chat',
+        body: {
+          model,
+          messages: base.map((m) => ({ role: m.role, content: m.content })),
+          ...(deepThink && { reasoning_effort: 'high' }),
+        },
+        onMessage: (chunk) => {
+          acc += chunk;
+          setStreamingContent(acc);
+        },
+        onDone: () => {
+          setMessages((prev) => {
+            const next = [...prev];
+            const last = next.length - 1;
+            if (next[last]?.role === 'assistant') {
+              next[last] = { ...next[last], content: acc || '（模型没有返回内容）' };
+            }
+            return next;
+          });
+          setIsStreaming(false);
+          setStreamingContent('');
+        },
+        onError: (e) => {
+          setMessages((prev) => {
+            const next = [...prev];
+            const last = next.length - 1;
+            if (next[last]?.role === 'assistant') {
+              next[last] = { ...next[last], content: `出错了：${e.message}` };
+            }
+            return next;
+          });
+          setIsStreaming(false);
+          setStreamingContent('');
+        },
+      });
+    },
+    [model, deepThink, stream],
+  );
+
+  const send = useCallback(
+    (content: string) => {
+      if (isStreaming || !content.trim()) return;
+      void run(messages, content);
+    },
+    [isStreaming, messages, run],
+  );
+
+  const regenerate = useCallback(() => {
+    if (isStreaming) return;
+    const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
+    if (lastUserIndex < 0) return;
+    void run(messages.slice(0, lastUserIndex), messages[lastUserIndex].content);
+  }, [isStreaming, messages, run]);
+
+  return { messages, isStreaming, streamingContent, send, stop, regenerate, setMessages };
+}
+```
+
+### 10.8 `useStreaming` 的一处补丁（收到 `[DONE]` 要真断开）
+
+4.3 里 `if (msg.data === '[DONE]') return finish();` 只置了标志位，底层连接还在读。改成：
+
+```typescript
+if (msg.data === '[DONE]') {
+  finish();
+  controller.abort();
+  return;
+}
+```
+
+`abort` 会触发 `signal.onabort = finish`，`finished` 标志保证 `onDone` 只跑一次。
+
+---
+
+## 11. 参考项目源码搬用说明
+
+### 11.1 许可证状态（先看这张表再抄代码）
+
+| 项目 | 许可证 | 能否直接复制 | 实际处理 |
+|------|--------|-------------|----------|
+| NextChat | MIT | 可以，保留版权与许可声明 | 4.3 的 SSE 结构、附录 A 的流程参考其实现 |
+| LobeChat | Apache-2.0（含商用附加条款） | 代码层面可以，但组件强耦合 `antd-style` 与内部 store | **只搬设计规范**（色值、间距、无气泡布局），不复制组件源码 |
+| Monte9 | **仓库内无 LICENSE 文件** | 严格意义上不可复制，默认保留所有权利 | 5.6 / 5.7 是按接口重写的等价实现，不使用其原始代码 |
+
+> Monte9 那一行是重点：没有许可证的公开仓库，代码不等于可自由使用。5.6 / 5.7 保留的是接口形状与实现思路，不是原文。
+
+### 11.2 NextChat 的 SSE 解析（MIT）
+
+参考 `app/utils/chat.ts` 中 `stream()` / `streamWithThink()` 的分支结构，等价实现已在 4.3、4.4 给出。关键分支就四条，照这个顺序判：
+
+```
+1. content-type 是 text/plain        → 服务端返回的是纯文本错误，直接展示并结束
+2. 非 text/event-stream 或 status !== 200 → 解析错误体，结束
+3. data === "[DONE]"                 → 结束并 abort
+4. 其余                              → JSON.parse，取 choices[0].delta.content 或 .reasoning_content
+```
+
+搬用时保留以下声明：
+
+```typescript
+/**
+ * SSE 流式解析思路参考 NextChat (https://github.com/ChatGPTNextWeb/NextChat)
+ * MIT License, Copyright (c) 2023-2025 NextChat
+ */
+```
+
+### 11.3 Monte9 的两个 Hook：5.6 / 5.7 直接可用，不要替换
+
+5.6 的 `useAutoResizeTextArea()` 返回 `RefObject`，直接挂到 `<textarea ref={textAreaRef}>`；5.7 的 `useLocalStorage` 返回 `[value, setValue]` 元组。两者签名与 3.5、5.10、5.5 的调用处完全吻合，**照抄即可，不需要改写**。
+
+唯一建议加的一行防护在 5.7：读写 `localStorage` 的 `try/catch` 里，失败时不要 `console.error` 后返回初始值覆盖已有数据，保持静默降级即可，避免隐私模式下整个页面崩掉。
+
+### 11.4 LobeChat 设计规范对照（只搬规范）
+
+| 维度 | LobeChat 做法 | 本项目取值 |
+|------|--------------|-----------|
+| 主色 | 品牌蓝，用于选中与关键操作 | `#4d6bfe` |
+| 背景 | 主区纯白，侧栏浅灰分层 | `#ffffff` / `#f9f9f9` |
+| 气泡 | 不用气泡，靠角色标签与缩进区分 | 无气泡，左对齐正文 |
+| 对话宽度 | 居中定宽，长文可读 | `max-width: 768px` |
+| 输入框 | 胶囊形，圆角大于高度一半 | `border-radius: 24px` |
+| 分隔 | 用 1px 浅灰线，不用阴影 | `#e8e8e8` |
+| 图标 | 线性图标，1.5px 描边 | `react-icons` 线性系列 |
+
+### 11.5 归属声明（放在 README 与文档页脚）
+
+```text
+本项目的交互设计与流式实现参考了以下开源项目：
+- LobeChat (https://github.com/lobehub/lobe-chat) — Apache-2.0，UI 设计规范参考
+- NextChat (https://github.com/ChatGPTNextWeb/NextChat) — MIT，SSE 流式解析思路参考
+- Monte9/nextjs-tailwindcss-chatgpt-clone — 工程目录结构参考（无许可证，未复制源码）
+```
+
+---
+
+## 附录 D：v1.2 变更记录
+
+| 项 | 变更 |
+|---|---|
+| 新增第 8 章 | 28 个文件的状态对照表与开工顺序，剔除两个幽灵文件 |
+| 新增第 9 章 | 从零到跑通的命令序列、9 条验收标准、8 类故障对照 |
+| 新增第 10 章 | 真实 Props/Hook 契约表、配置文件、`useChat` 整段替换版、`useStreaming` 补丁 |
+| 新增第 11 章 | 三个参考项目的许可证状态、可搬用边界、归属声明 |
+| 修正 | 路径统一为 `src/app/page.tsx`，删除 `src/app/chat/page.tsx` 与 `redirect('/chat')` |
+| 修正 | `next.config.js` → `next.config.mjs`，补动态 `basePath` 与 `assetPrefix` |
+| 修正 | 删除 `ModelSelector.tsx`、`DeepThinkToggle.tsx`（已内联在 InputArea） |
+| 修正 | 明确 `store/chatStore.ts` 与 `useConversations` 二选一 |
