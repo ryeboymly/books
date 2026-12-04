@@ -3,7 +3,7 @@
 > **整合来源**：LobeChat（UI 设计）+ NextChat（流式逻辑）+ Monte9（工程结构）  
 > **技术栈**：Next.js 14 App Router + React 18 + Tailwind CSS  
 > **AI 网关**：`aigate.catl.com/v1`（OpenAI 兼容接口）  
-> **文档版本**：v1.0  
+> **文档版本**：v1.1（完整版）  
 > **更新日期**：2026-12-04  
 
 ---
@@ -42,7 +42,7 @@
 - 多会话管理（新建/切换/删除/自动标题）
 - Markdown 渲染 + 代码高亮 + 复制
 - 消息操作（复制/重新生成）
-- 权限控制（ADMIN / 普通用户）
+- Token 用量统计
 
 ---
 
@@ -63,8 +63,10 @@ ai-chat/
 │   │   │   └── page.tsx              # 对话页面
 │   │   └── api/
 │   │       └── v1/
-│   │           └── chat/
-│   │               └── route.ts      # 流式对话 API 代理（SSE）
+│   │           ├── chat/
+│   │           │   └── route.ts      # 流式对话 API 代理（SSE）
+│   │           └── usage/
+│   │               └── route.ts      # Token 用量查询
 │   ├── components/                   # UI 组件（参考 Monte9 组件拆分）
 │   │   ├── Sidebar.tsx               # 侧边栏（会话列表）
 │   │   ├── ChatArea.tsx              # 对话区（消息列表 + 空状态）
@@ -237,6 +239,19 @@ html, body {
 }
 ```
 
+### 2.5 next.config.js
+
+```javascript
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+  // 如果部署在子路径下，需要配置 basePath
+  // basePath: '/a261203zbhw',
+};
+
+module.exports = nextConfig;
+```
+
 ---
 
 ## 3. UI 设计规范（参考 LobeChat）
@@ -257,10 +272,9 @@ html, body {
 │  会话2 ←    │     └────────────────────────────┘       │
 │  会话3      │                                          │
 │             │     ┌────────────────────────────┐       │
-│             │     │  InputArea (胶囊输入框)      │       │
-│  ───────    │     │  [深度思考] [输入...] [模型▾]│       │
-│  💰 $223.78 │     └────────────────────────────┘       │
-│  用户信息    │                                          │
+│  ───────    │     │  InputArea (胶囊输入框)      │       │
+│  💰 $223.78 │     │  [深度思考] [输入...] [模型▾]│       │
+│  用户信息    │     └────────────────────────────┘       │
 └─────────────┴──────────────────────────────────────────┘
 ```
 
@@ -286,17 +300,15 @@ html, body {
 | 边框 | `#e8e8e8` | `border-ds-border` |
 | 悬停背景 | `#f0f0f0` | `hover:bg-ds-hover` |
 
-### 3.4 组件设计
-
-#### Sidebar（侧边栏）
+### 3.4 Sidebar 组件（侧边栏）
 
 ```typescript
 // src/components/Sidebar.tsx — 参考 Monte9 Sidebar + LobeChat 布局
 
 'use client';
 
-import { useState } from 'react';
 import { FiPlus, FiMessageSquare, FiTrash2 } from 'react-icons/fi';
+import type { Conversation } from '@/types';
 
 interface SidebarProps {
   conversations: Conversation[];
@@ -371,7 +383,7 @@ export default function Sidebar({
 }
 ```
 
-#### InputArea（胶囊输入框）
+### 3.5 InputArea 组件（胶囊输入框）
 
 ```typescript
 // src/components/InputArea.tsx — 参考 Monte9 Chat 输入区 + DeepSeek 胶囊风格
@@ -381,6 +393,7 @@ export default function Sidebar({
 import { useRef, useEffect, KeyboardEvent } from 'react';
 import { FiSend, FiZap } from 'react-icons/fi';
 import useAutoResizeTextArea from '@/hooks/useAutoResizeTextArea';
+import type { ModelInfo } from '@/types';
 
 interface InputAreaProps {
   value: string;
@@ -470,7 +483,7 @@ export default function InputArea({
 }
 ```
 
-#### MessageItem（消息项 — 无气泡设计）
+### 3.6 MessageItem 组件（消息项 — 无气泡设计）
 
 ```typescript
 // src/components/MessageItem.tsx — 参考 Monte9 Message + LobeChat 无气泡风格
@@ -482,6 +495,7 @@ import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
+import type { ChatMessage } from '@/types';
 
 interface MessageItemProps {
   message: ChatMessage;
@@ -543,18 +557,158 @@ export default function MessageItem({
                   <FiCopy className="w-3 h-3" />
                   复制
                 </button>
-                <button
-                  onClick={onRegenerate}
-                  className="flex items-center gap-1 text-xs text-ds-text-secondary hover:text-ds-text transition-colors"
-                >
-                  <FiRefreshCw className="w-3 h-3" />
-                  重新生成
-                </button>
+                {onRegenerate && (
+                  <button
+                    onClick={onRegenerate}
+                    className="flex items-center gap-1 text-xs text-ds-text-secondary hover:text-ds-text transition-colors"
+                  >
+                    <FiRefreshCw className="w-3 h-3" />
+                    重新生成
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+```
+
+### 3.7 ChatArea 组件（对话区）
+
+```typescript
+// src/components/ChatArea.tsx
+
+'use client';
+
+import { useEffect, useRef } from 'react';
+import MessageItem from './MessageItem';
+import type { ChatMessage } from '@/types';
+
+interface ChatAreaProps {
+  messages: ChatMessage[];
+  isStreaming: boolean;
+  streamingContent: string;
+  onRegenerate: () => void;
+}
+
+export default function ChatArea({
+  messages, isStreaming, streamingContent, onRegenerate
+}: ChatAreaProps) {
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  // 自动滚动到底部（参考 Monte9 Chat.tsx 的 scrollIntoView）
+  useEffect(() => {
+    if (bottomRef.current) {
+      bottomRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, streamingContent]);
+
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <div className="pb-32">
+        {messages.map((msg, idx) => {
+          const isLast = idx === messages.length - 1;
+          const showStreaming = isLast && isStreaming && msg.role === 'assistant';
+
+          return (
+            <MessageItem
+              key={msg.id}
+              message={{
+                ...msg,
+                content: showStreaming ? streamingContent : msg.content,
+              }}
+              isStreaming={showStreaming}
+              onRegenerate={!isStreaming && isLast && msg.role === 'assistant' ? onRegenerate : undefined}
+            />
+          );
+        })}
+      </div>
+      <div ref={bottomRef} />
+    </div>
+  );
+}
+```
+
+### 3.8 EmptyState 组件（空状态欢迎页）
+
+```typescript
+// src/components/EmptyState.tsx
+
+'use client';
+
+import { FiCpu } from 'react-icons/fi';
+
+export default function EmptyState() {
+  return (
+    <div className="text-center px-4">
+      <div className="w-16 h-16 rounded-full bg-ds-primary flex items-center justify-center mx-auto mb-6">
+        <FiCpu className="w-8 h-8 text-white" />
+      </div>
+      <h1 className="text-2xl font-medium text-ds-text mb-2">
+        你好，我是 AI 对话助手
+      </h1>
+      <p className="text-ds-text-secondary text-sm">
+        有什么可以帮助你的？
+      </p>
+    </div>
+  );
+}
+```
+
+### 3.9 CodeBlock 组件（代码块高亮 + 复制）
+
+```typescript
+// src/components/CodeBlock.tsx
+
+'use client';
+
+import { useState } from 'react';
+import { FiCopy, FiCheck } from 'react-icons/fi';
+
+interface CodeBlockProps {
+  language: string;
+  value: string;
+}
+
+export default function CodeBlock({ language, value }: CodeBlockProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // fallback for non-HTTPS environments
+      const textarea = document.createElement('textarea');
+      textarea.value = value;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  return (
+    <div className="relative my-3">
+      <div className="flex items-center justify-between bg-gray-800 text-gray-300 text-xs px-4 py-2 rounded-t-lg">
+        <span>{language || 'text'}</span>
+        <button
+          onClick={handleCopy}
+          className="flex items-center gap-1 hover:text-white transition-colors"
+        >
+          {copied ? <FiCheck className="w-3 h-3" /> : <FiCopy className="w-3 h-3" />}
+          {copied ? '已复制' : '复制'}
+        </button>
+      </div>
+      <pre className="hljs rounded-b-lg !mt-0 !rounded-t-none">
+        <code className={`language-${language}`}>{value}</code>
+      </pre>
     </div>
   );
 }
@@ -614,11 +768,6 @@ export async function POST(req: NextRequest) {
     payload.reasoning_effort = body.reasoning_effort;
   }
 
-  // Function Calling 工具
-  if (body.tools && body.tools.length > 0) {
-    payload.tools = body.tools;
-  }
-
   // 调用 AI 网关
   const response = await fetch(GATEWAY_URL, {
     method: 'POST',
@@ -644,14 +793,10 @@ export async function POST(req: NextRequest) {
   const stream = new ReadableStream({
     async start(controller) {
       const reader = response.body!.getReader();
-      const encoder = new TextEncoder();
-      const decoder = new TextDecoder();
-
       try {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          // 直接透传 SSE 数据块
           controller.enqueue(value);
         }
       } catch (e) {
@@ -674,7 +819,7 @@ export async function POST(req: NextRequest) {
 
 ### 4.3 客户端：SSE 流式解析
 
-参考 NextChat 的 `app/utils/chat.ts` 中 `stream()` 和 `streamWithThink()` 函数，使用 `@fortaine/fetch-event-source` 库：
+参考 NextChat 的 `app/utils/chat.ts` 中 `stream()` 函数，使用 `@fortaine/fetch-event-source` 库：
 
 ```typescript
 // src/hooks/useStreaming.ts — 参考 NextChat stream() 函数
@@ -705,7 +850,6 @@ export function useStreaming() {
     const controller = new AbortController();
     abortRef.current = controller;
 
-    let responseText = '';
     let finished = false;
 
     const finish = () => {
@@ -719,9 +863,7 @@ export function useStreaming() {
     try {
       await fetchEventSource(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: controller.signal,
 
@@ -731,16 +873,13 @@ export function useStreaming() {
 
           // 纯文本响应（错误消息）
           if (contentType?.startsWith('text/plain')) {
-            responseText = await res.clone().text();
-            onMessage(responseText);
+            const text = await res.clone().text();
+            onMessage(text);
             return finish();
           }
 
           // 非 SSE 或非 200 状态码：解析错误
-          if (
-            !contentType?.startsWith(EventStreamContentType) ||
-            res.status !== 200
-          ) {
+          if (!contentType?.startsWith(EventStreamContentType) || res.status !== 200) {
             let extraInfo = await res.clone().text();
             try {
               const resJson = await res.clone().json();
@@ -771,7 +910,6 @@ export function useStreaming() {
             // OpenAI 兼容格式: choices[0].delta.content
             const chunk = data.choices?.[0]?.delta?.content;
             if (chunk) {
-              responseText += chunk;
               onMessage(chunk);
             }
           } catch (e) {
@@ -801,7 +939,15 @@ export function useStreaming() {
 
 ### 4.4 深度思考流式解析
 
-参考 NextChat 的 `streamWithThink()` 函数， 标签处理逻辑
+参考 NextChat 的 `streamWithThink()` 函数，处理 `reasoning_content` 和 `content` 的分离：
+
+```typescript
+// src/lib/stream.ts — 参考 NextChat streamWithThink() 的标签处理逻辑
+
+/**
+ * 解析 SSE 数据块，分离思考内容和正式回复
+ * - reasoning_content: 深度思考过程（部分模型返回）
+ * - content: 正式回复内容
  */
 export function parseStreamChunk(
   text: string
@@ -831,7 +977,81 @@ export function parseStreamChunk(
 
 ## 5. 核心代码实现
 
-### 5.1 useChat Hook（对话主逻辑）
+### 5.1 类型定义
+
+```typescript
+// src/types/index.ts
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  model?: string;
+  createdAt: number;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  supportsReasoning: boolean;
+}
+```
+
+### 5.2 generateId 工具函数
+
+```typescript
+// src/lib/utils.ts
+
+/**
+ * 生成唯一 ID — 兼容不支持 crypto.randomUUID 的环境
+ */
+export function generateId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  // Fallback: 时间戳 + 随机数
+  const timestamp = Date.now().toString(36);
+  const random = Math.random().toString(36).substring(2, 10);
+  const random2 = Math.random().toString(36).substring(2, 10);
+  return `${timestamp}-${random}-${random2}`;
+}
+```
+
+### 5.3 模型配置
+
+```typescript
+// src/lib/models.ts
+
+import type { ModelInfo } from '@/types';
+
+export const MODELS: ModelInfo[] = [
+  { id: 'DeepSeek-V4-Pro',       name: 'DeepSeek V4 Pro',       supportsReasoning: true },
+  { id: 'DeepSeek-V4-Flash',     name: 'DeepSeek V4 Flash',     supportsReasoning: true },
+  { id: 'DeepSeek-V4.1-Flash',   name: 'DeepSeek V4.1 Flash',   supportsReasoning: true },
+  { id: 'GLM-5.1',               name: 'GLM 5.1',               supportsReasoning: false },
+  { id: 'GLM-5.2',               name: 'GLM 5.2',               supportsReasoning: false },
+  { id: 'GLM-5.3',               name: 'GLM 5.3',               supportsReasoning: false },
+  { id: 'GLM-5.3-Flash',         name: 'GLM 5.3 Flash',         supportsReasoning: false },
+  { id: 'Kimi-K2.5',             name: 'Kimi K2.5',             supportsReasoning: true },
+  { id: 'Kimi-K2.5-nonthinking', name: 'Kimi K2.5 (无思考)',     supportsReasoning: false },
+  { id: 'Kimi-K2.6',             name: 'Kimi K2.6',             supportsReasoning: true },
+  { id: 'MiniMax-M2.5',          name: 'MiniMax M2.5',          supportsReasoning: false },
+  { id: 'MiniMax-M2.7',          name: 'MiniMax M2.7',          supportsReasoning: false },
+  { id: 'Qwen3.8-27B',           name: 'Qwen3.8 27B',           supportsReasoning: false },
+  { id: 'auto',                  name: 'Auto (自动选择)',        supportsReasoning: false },
+];
+
+export const DEFAULT_MODEL = 'DeepSeek-V4-Pro';
+```
+
+### 5.4 useChat Hook（对话主逻辑）
 
 ```typescript
 // src/hooks/useChat.ts
@@ -841,37 +1061,24 @@ export function parseStreamChunk(
 import { useState, useCallback, useRef } from 'react';
 import { useStreaming } from './useStreaming';
 import { generateId } from '@/lib/utils';
-
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  model?: string;
-  createdAt: number;
-}
+import type { ChatMessage } from '@/types';
 
 export function useChat(model: string, deepThink: boolean) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState('');
   const { stream, stop } = useStreaming();
+  const streamingContentRef = useRef('');
+  streamingContentRef.current = streamingContent;
 
   const send = useCallback(async (content: string) => {
     if (!content.trim() || isStreaming) return;
 
     const userMsg: ChatMessage = {
-      id: generateId(),
-      role: 'user',
-      content,
-      createdAt: Date.now(),
+      id: generateId(), role: 'user', content, createdAt: Date.now(),
     };
-
     const assistantMsg: ChatMessage = {
-      id: generateId(),
-      role: 'assistant',
-      content: '',
-      model,
-      createdAt: Date.now(),
+      id: generateId(), role: 'assistant', content: '', model, createdAt: Date.now(),
     };
 
     // 乐观更新：立即显示用户消息 + 空的 AI 消息
@@ -880,10 +1087,9 @@ export function useChat(model: string, deepThink: boolean) {
     setIsStreaming(true);
     setStreamingContent('');
 
-    // 组装请求消息（只发 user + assistant 历史，不含空占位）
+    // 组装请求消息（不含空占位）
     const requestMessages = [...messages, userMsg].map(m => ({
-      role: m.role,
-      content: m.content,
+      role: m.role, content: m.content,
     }));
 
     await stream({
@@ -929,33 +1135,65 @@ export function useChat(model: string, deepThink: boolean) {
     });
   }, [messages, isStreaming, model, deepThink, stream]);
 
-  // streamingContent 的 ref（用于 onDone 回调中获取最新值）
-  const streamingContentRef = useRef('');
-  streamingContentRef.current = streamingContent;
-
   const regenerate = useCallback(async () => {
-    // 找到最后一条 user 消息
     const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
     if (!lastUserMsg) return;
-
-    // 移除最后一条 AI 回复
     setMessages(prev => prev.slice(0, -1));
     await send(lastUserMsg.content);
   }, [messages, send]);
 
-  return {
-    messages,
-    isStreaming,
-    streamingContent,
-    send,
-    stop,
-    regenerate,
-    setMessages,
-  };
+  return { messages, isStreaming, streamingContent, send, stop, regenerate, setMessages };
 }
 ```
 
-### 5.2 useAutoResizeTextArea（来自 Monte9）
+### 5.5 useConversations Hook（会话管理）
+
+```typescript
+// src/hooks/useConversations.ts
+
+'use client';
+
+import { useState, useCallback } from 'react';
+import useLocalStorage from './useLocalStorage';
+import { generateId } from '@/lib/utils';
+import type { Conversation } from '@/types';
+
+export function useConversations() {
+  const [conversations, setConversations] = useLocalStorage<Conversation[]>('chat-conversations', []);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+
+  const newConversation = useCallback(() => {
+    const conv: Conversation = {
+      id: generateId(),
+      title: '新对话',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    setConversations(prev => [conv, ...prev]);
+    setCurrentId(conv.id);
+    return conv;
+  }, [setConversations]);
+
+  const selectConversation = useCallback((id: string) => {
+    setCurrentId(id);
+  }, []);
+
+  const deleteConversation = useCallback((id: string) => {
+    setConversations(prev => prev.filter(c => c.id !== id));
+    if (currentId === id) setCurrentId(null);
+  }, [setConversations, currentId]);
+
+  const updateTitle = useCallback((id: string, title: string) => {
+    setConversations(prev =>
+      prev.map(c => c.id === id ? { ...c, title, updatedAt: Date.now() } : c)
+    );
+  }, [setConversations]);
+
+  return { conversations, currentId, selectConversation, newConversation, deleteConversation, updateTitle };
+}
+```
+
+### 5.6 useAutoResizeTextArea（来自 Monte9）
 
 ```typescript
 // src/hooks/useAutoResizeTextArea.ts — 直接来自 Monte9
@@ -978,7 +1216,7 @@ function useAutoResizeTextArea() {
 export default useAutoResizeTextArea;
 ```
 
-### 5.3 useLocalStorage（来自 Monte9）
+### 5.7 useLocalStorage（来自 Monte9）
 
 ```typescript
 // src/hooks/useLocalStorage.ts — 直接来自 Monte9
@@ -1013,58 +1251,81 @@ function useLocalStorage<T>(key: string, initialValue: T) {
 export default useLocalStorage;
 ```
 
-### 5.4 generateId 工具函数
+### 5.8 Token 用量 API Route
 
 ```typescript
-// src/lib/utils.ts
+// src/app/api/v1/usage/route.ts
 
-/**
- * 生成唯一 ID — 兼容不支持 crypto.randomUUID 的环境
- */
-export function generateId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+import { NextResponse } from 'next/server';
+
+export async function GET() {
+  const GATEWAY_KEY = process.env.AI_GATEWAY_KEY;
+
+  if (!GATEWAY_KEY) {
+    return NextResponse.json(
+      { error: 'AI_GATEWAY_KEY not configured' },
+      { status: 500 }
+    );
   }
-  // Fallback: 时间戳 + 随机数
-  const timestamp = Date.now().toString(36);
-  const random = Math.random().toString(36).substring(2, 10);
-  const random2 = Math.random().toString(36).substring(2, 10);
-  return `${timestamp}-${random}-${random2}`;
+
+  try {
+    const resp = await fetch('https://aigate.catl.com/v1/dashboard/billing/usage', {
+      headers: { 'Authorization': `Bearer ${GATEWAY_KEY}` },
+    });
+
+    if (!resp.ok) {
+      return NextResponse.json(
+        { error: `Gateway returned ${resp.status}` },
+        { status: resp.status }
+      );
+    }
+
+    const data = await resp.json();
+    return NextResponse.json({ total_usage: data.total_usage ?? 0 });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : 'Unknown error' },
+      { status: 500 }
+    );
+  }
 }
 ```
 
-### 5.5 模型配置
+### 5.9 根布局与首页
 
 ```typescript
-// src/lib/models.ts
+// src/app/layout.tsx
 
-export interface ModelInfo {
-  id: string;
-  name: string;
-  supportsReasoning: boolean;
+import type { Metadata } from 'next';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: 'AI 对话助手',
+  description: '仿 DeepSeek 风格的 AI 聊天应用',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="zh-CN">
+      <body>{children}</body>
+    </html>
+  );
 }
-
-export const MODELS: ModelInfo[] = [
-  { id: 'DeepSeek-V4-Pro',       name: 'DeepSeek V4 Pro',       supportsReasoning: true },
-  { id: 'DeepSeek-V4-Flash',     name: 'DeepSeek V4 Flash',     supportsReasoning: true },
-  { id: 'DeepSeek-V4.1-Flash',   name: 'DeepSeek V4.1 Flash',   supportsReasoning: true },
-  { id: 'GLM-5.1',               name: 'GLM 5.1',               supportsReasoning: false },
-  { id: 'GLM-5.2',               name: 'GLM 5.2',               supportsReasoning: false },
-  { id: 'GLM-5.3',               name: 'GLM 5.3',               supportsReasoning: false },
-  { id: 'GLM-5.3-Flash',         name: 'GLM 5.3 Flash',         supportsReasoning: false },
-  { id: 'Kimi-K2.5',             name: 'Kimi K2.5',             supportsReasoning: true },
-  { id: 'Kimi-K2.5-nonthinking', name: 'Kimi K2.5 (无思考)',     supportsReasoning: false },
-  { id: 'Kimi-K2.6',             name: 'Kimi K2.6',             supportsReasoning: true },
-  { id: 'MiniMax-M2.5',          name: 'MiniMax M2.5',          supportsReasoning: false },
-  { id: 'MiniMax-M2.7',          name: 'MiniMax M2.7',          supportsReasoning: false },
-  { id: 'Qwen3.8-27B',           name: 'Qwen3.8 27B',           supportsReasoning: false },
-  { id: 'auto',                  name: 'Auto (自动选择)',        supportsReasoning: false },
-];
-
-export const DEFAULT_MODEL = 'DeepSeek-V4-Pro';
 ```
 
-### 5.6 主页面
+```typescript
+// src/app/page.tsx — 首页重定向到 /chat
+
+import { redirect } from 'next/navigation';
+
+export default function Home() {
+  redirect('/chat');
+}
+```
+
+> ⚠️ **平台注意**：如果部署在大头虾平台，`page.tsx` 中使用 `redirect` 可能导致 401。替代方案：直接在 `page.tsx` 中渲染 `<ChatPage />`，不使用路由跳转。
+
+### 5.10 主页面
 
 ```typescript
 // src/app/chat/page.tsx
@@ -1181,11 +1442,7 @@ NEXT_PUBLIC_APP_NAME=AI 对话助手
 | `src/routes/(main)/chat/` | 对话页面路由 |
 | `src/store/chat/slices/agentRun/actions/transports/` | 流式状态管理 |
 
-**借鉴要点**：
-- 无气泡消息布局
-- 侧边栏会话列表 + 时间分组
-- 居中对话区（max-width 限制）
-- 极简配色方案
+**借鉴要点**：无气泡消息布局、侧边栏会话列表、居中对话区、极简配色方案
 
 ### 7.2 NextChat（流式逻辑参考）
 
@@ -1197,13 +1454,7 @@ NEXT_PUBLIC_APP_NAME=AI 对话助手
 | `app/client/api.ts` | 客户端 API 封装 + 类型定义 |
 | `app/utils/stream.ts` | Tauri 环境流式 fetch 适配 |
 
-**借鉴要点**：
-- `@fortaine/fetch-event-source` 库处理 SSE
-- `onopen` 检查 Content-Type 和状态码
-- `onmessage` 解析 `[DONE]` 标记和 JSON chunk
-- `streamWithThink()` 处理 `<think>` 标签分离思考内容
-- `AbortController` 支持中断流式请求
-- `duplex: 'half'` 半双工流式传输
+**借鉴要点**：`@fortaine/fetch-event-source` 库处理 SSE、`onopen` 检查 Content-Type 和状态码、`onmessage` 解析 `[DONE]` 标记和 JSON chunk、`streamWithThink()` 处理 `reasoning_content` 分离、`AbortController` 支持中断、`duplex: 'half'` 半双工流式传输
 
 ### 7.3 Monte9（工程结构参考）
 
@@ -1219,18 +1470,13 @@ NEXT_PUBLIC_APP_NAME=AI 对话助手
 | `tailwind.config.js` | Tailwind 配置 |
 | `package.json` | 依赖配置 |
 
-**借鉴要点**：
-- 组件/hooks 分离的目录结构
-- `useAutoResizeTextArea` 输入框自适应
-- `useLocalStorage` 状态持久化
-- Tailwind CSS 配置方式
-- `react-icons` 图标库使用
+**借鉴要点**：组件/hooks 分离的目录结构、`useAutoResizeTextArea` 输入框自适应、`useLocalStorage` 状态持久化、Tailwind CSS 配置方式、`react-icons` 图标库使用
 
 ---
 
-## 附录 A：NextChat stream() 函数核心逻辑（原版注释）
+## 附录 A：NextChat stream() 函数核心逻辑
 
-NextChat 的 `app/utils/chat.ts` 中 `stream()` 函数是整个流式对话的核心，其工作流程：
+NextChat 的 `app/utils/chat.ts` 中 `stream()` 函数工作流程：
 
 ```
 1. 初始化 AbortController，支持用户中断
@@ -1246,12 +1492,10 @@ NextChat 的 `app/utils/chat.ts` 中 `stream()` 函数是整个流式对话的�
    - 调用 options.onUpdate 更新 UI
 5. onclose 回调：调用 finish()
 6. onerror 回调：调用 options.onError 并抛出异常阻止重试
-7. finish() 函数：
-   - 设置 finished = true
-   - 调用 options.onFinal(responseText)
+7. finish() 函数：设置 finished = true，调用 options.onFinal(responseText)
 ```
 
-`streamWithThink()` 在此基础上增加了 `<think></think>` 标签解析，将思考过程和正式回复分离展示。
+`streamWithThink()` 在此基础上增加了 `reasoning_content` 解析，将思考过程和正式回复分离展示。
 
 ---
 
@@ -1270,6 +1514,38 @@ data: [DONE]
 ```
 
 每条 `data:` 行是一个 JSON 对象，其中 `choices[0].delta.content` 是增量文本片段。最后以 `data: [DONE]` 标记流结束。
+
+---
+
+## 附录 C：完整文件清单
+
+| # | 文件路径 | 来源 | 说明 |
+|---|----------|------|------|
+| 1 | `src/app/layout.tsx` | 新建 | 根布局 |
+| 2 | `src/app/page.tsx` | 新建 | 首页重定向 |
+| 3 | `src/app/globals.css` | 新建 | 全局样式 + Tailwind 指令 |
+| 4 | `src/app/chat/page.tsx` | 新建 | 对话主页面 |
+| 5 | `src/app/api/v1/chat/route.ts` | NextChat | 流式对话 API 代理 |
+| 6 | `src/app/api/v1/usage/route.ts` | 新建 | Token 用量查询 |
+| 7 | `src/components/Sidebar.tsx` | Monte9+LobeChat | 侧边栏 |
+| 8 | `src/components/ChatArea.tsx` | Monte9 | 对话区 |
+| 9 | `src/components/MessageItem.tsx` | Monte9+LobeChat | 消息项 |
+| 10 | `src/components/CodeBlock.tsx` | 新建 | 代码块 |
+| 11 | `src/components/InputArea.tsx` | Monte9+DeepSeek | 胶囊输入框 |
+| 12 | `src/components/EmptyState.tsx` | LobeChat | 空状态 |
+| 13 | `src/hooks/useChat.ts` | NextChat | 对话逻辑 |
+| 14 | `src/hooks/useConversations.ts` | 新建 | 会话管理 |
+| 15 | `src/hooks/useStreaming.ts` | NextChat | SSE 流式解析 |
+| 16 | `src/hooks/useAutoResizeTextArea.ts` | Monte9 | 输入框自适应 |
+| 17 | `src/hooks/useLocalStorage.ts` | Monte9 | localStorage 持久化 |
+| 18 | `src/lib/utils.ts` | 新建 | generateId 等工具 |
+| 19 | `src/lib/models.ts` | 新建 | 14 个模型配置 |
+| 20 | `src/lib/stream.ts` | NextChat | 流式解析工具函数 |
+| 21 | `src/types/index.ts` | 新建 | 类型定义 |
+| 22 | `tailwind.config.ts` | Monte9 | Tailwind 配置 |
+| 23 | `next.config.js` | Monte9 | Next.js 配置 |
+| 24 | `package.json` | Monte9 | 依赖配置 |
+| 25 | `.env.local` | 新建 | 环境变量 |
 
 ---
 
