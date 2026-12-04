@@ -3,7 +3,7 @@
 > **整合来源**：LobeChat（UI 设计）+ NextChat（流式逻辑）+ Monte9（工程结构）  
 > **技术栈**：Next.js 14 App Router + React 18 + Tailwind CSS  
 > **AI 网关**：`aigate.catl.com/v1`（OpenAI 兼容接口）  
-> **文档版本**：v1.2（自足版，可直接交付执行）
+> **文档版本**：v1.3（自足版 + 审计修复包）
 > **本版目标**：拿到本文档即可从零写出可运行工程，无需再查外部资料  
 > **更新日期**：2026-12-04  
 
@@ -22,6 +22,10 @@
 9. [从零到跑通](#9-从零到跑通)
 10. [组件与 Hook 接口契约](#10-组件与-hook-接口契约)
 11. [参考项目源码搬用说明](#11-参考项目源码搬用说明)
+12. [v1.3 修复包：六个文件整体替换](#12-v13-修复包六个文件整体替换)
+13. [安全与限流](#13-安全与限流上线前必做)
+14. [容器部署](#14-容器部署)
+15. [上线前检查表](#15-上线前检查表)
 
 ---
 
@@ -309,6 +313,8 @@ export default nextConfig;
 
 ### 3.4 Sidebar 组件（侧边栏）
 
+> ⚠️ **v1.3 已整体替换，以 12.5 为准。**
+
 ```typescript
 // src/components/Sidebar.tsx — 参考 Monte9 Sidebar + LobeChat 布局
 
@@ -492,6 +498,8 @@ export default function InputArea({
 
 ### 3.6 MessageItem 组件（消息项 — 无气泡设计）
 
+> ⚠️ **v1.3 有 3 处修改，见 12.4。**
+
 ```typescript
 // src/components/MessageItem.tsx — 参考 Monte9 Message + LobeChat 无气泡风格
 
@@ -585,6 +593,8 @@ export default function MessageItem({
 
 ### 3.7 ChatArea 组件（对话区）
 
+> ⚠️ **v1.3 补传 `onCopy`，见 12.6。**
+
 ```typescript
 // src/components/ChatArea.tsx
 
@@ -666,6 +676,8 @@ export default function EmptyState() {
 ```
 
 ### 3.9 CodeBlock 组件（代码块高亮 + 复制）
+
+> ⚠️ **v1.3 已整体替换，以 12.3 为准；原版与 react-markdown v9 不兼容，会构建失败。**
 
 ```typescript
 // src/components/CodeBlock.tsx
@@ -750,6 +762,8 @@ export default function CodeBlock({ language, value }: CodeBlockProps) {
 
 ### 4.2 服务端：API Route 流式代理
 
+> ⚠️ **v1.3 已整体替换，以 12.7 为准。**
+
 参考 NextChat 的 `app/api/common.ts` 中 `requestOpenai()` 函数的代理模式：
 
 ```typescript
@@ -825,6 +839,8 @@ export async function POST(req: NextRequest) {
 ```
 
 ### 4.3 客户端：SSE 流式解析
+
+> ⚠️ **v1.3 增加了 headers 透传，见 12.8。**
 
 参考 NextChat 的 `app/utils/chat.ts` 中 `stream()` 函数，使用 `@fortaine/fetch-event-source` 库：
 
@@ -1059,6 +1075,8 @@ export const DEFAULT_MODEL = 'DeepSeek-V4-Pro';
 ```
 
 ### 5.4 useChat Hook（对话主逻辑）
+
+> ⚠️ **v1.3 已整体替换为会话隔离版，以 12.9 为准；第 10.7 节同时作废。**
 
 > ⚠️ **本节代码有两处竞态，不要直接照抄。以第 10.7 节的整段替换版为准。**
 
@@ -1331,6 +1349,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 ### 5.10 主页面
 
+> ⚠️ **v1.3 已整体替换，以 12.10 为准。**
+
 ```typescript
 // src/app/page.tsx
 
@@ -1559,6 +1579,8 @@ data: [DONE]
 ## 8. 文件—实现对照表（执行方必读）
 
 本表是本文档的唯一进度基准。标记「已给」的文件，代码在对应章节，逐字使用；标记「自写」的文件，接口契约在第 10 章，按契约实现，不要自创签名。
+
+**v1.3 说明：第 12 章的修复包优先级高于本表，冲突时以第 12 章为准。**
 
 **先看一条总原则：目录树里出现的文件，不等于都要建。** 下列 30 项已剔除原 v1.1 中的两个幽灵文件（`ModelSelector.tsx`、`DeepThinkToggle.tsx`）——模型选择器和深度思考开关已经内联在 `InputArea` 里（3.5），单独建了也不会被引用。
 
@@ -1816,6 +1838,8 @@ module.exports = {
 
 ### 10.7 必须替换的 `useChat`（原文有两处竞态）
 
+> ⚠️ **v1.3 起本节作废，`useChat` 以 12.9 的会话隔离版为准。**
+
 原文 5.4 有两个真实缺陷：`onDone` 读 `streamingContentRef.current`，React 批量更新下会丢掉最后几个字；`regenerate` 先 `setMessages(prev => prev.slice(0,-1))` 再调 `send`，而 `send` 闭包里还是旧 `messages`，会重复追加一轮。
 
 **用下面这段整体替换 5.4**，其余 hook 不动：
@@ -2001,3 +2025,919 @@ if (msg.data === '[DONE]') {
 | 修正 | `next.config.js` → `next.config.mjs`，补动态 `basePath` 与 `assetPrefix` |
 | 修正 | 删除 `ModelSelector.tsx`、`DeepThinkToggle.tsx`（已内联在 InputArea） |
 | 修正 | 明确 `store/chatStore.ts` 与 `useConversations` 二选一 |
+
+---
+
+## 12. v1.3 修复包：六个文件整体替换
+
+本章代码用于**整体替换**正文对应小节。替换后，正文原代码作废，以本章为准。第 8 章对照表已同步更新。
+
+| 文件 | 动作 | 替换正文 |
+|------|------|---------|
+| `src/components/MarkdownCode.tsx` | 新增 | — |
+| `src/components/CodeBlock.tsx` | 整体替换 | 3.9 |
+| `src/components/MessageItem.tsx` | 改 3 处 | 3.6 |
+| `src/components/Sidebar.tsx` | 整体替换 | 3.4 |
+| `src/components/ChatArea.tsx` | 改 1 处 | 3.7 |
+| `src/app/api/v1/chat/route.ts` | 整体替换 | 4.2 |
+| `src/hooks/useStreaming.ts` | 改 2 处 | 4.3 |
+| `src/hooks/useChat.ts` | 整体替换 | 5.4（同时作废 10.7） |
+| `src/app/page.tsx` | 整体替换 | 5.10 |
+
+### 12.1 问题根因（一句话版）
+
+- `react-markdown` v9 的 `components.code` 收到的是 `{ node, className, children }`，不是 `{ language, value }`。直接挂 `CodeBlock` 会**类型报错、构建失败**。
+- `useChat` 只维护一份全局 `messages`，与会话 id 无关，所以切换会话不换消息、新建会话不清空。
+- 侧边栏底部是从别处抄来的写死数据。
+
+### 12.2 新增 `src/components/MarkdownCode.tsx`
+
+```tsx
+'use client';
+
+import CodeBlock from './CodeBlock';
+
+interface MarkdownCodeProps {
+  className?: string;
+  children?: React.ReactNode;
+  [key: string]: unknown;
+}
+
+/**
+ * react-markdown v9 的 code 渲染器适配层。
+ * 行内代码（无 language-xxx className）走 <code>，块级代码交给 CodeBlock。
+ */
+export function MarkdownCode({ className, children, ...rest }: MarkdownCodeProps) {
+  const match = /language-(\w+)/.exec(className ?? '');
+  const text = String(children ?? '').replace(/\n$/, '');
+
+  if (!match) {
+    return (
+      <code className="rounded bg-ds-hover px-1.5 py-0.5 text-[13px] text-ds-text" {...rest}>
+        {children}
+      </code>
+    );
+  }
+
+  return <CodeBlock language={match[1]} value={text} />;
+}
+
+export default MarkdownCode;
+```
+
+### 12.3 替换 `src/components/CodeBlock.tsx`
+
+```tsx
+'use client';
+
+import { useState } from 'react';
+import { FiCopy, FiCheck } from 'react-icons/fi';
+import hljs from 'highlight.js';
+
+interface CodeBlockProps {
+  language: string;
+  value: string;
+}
+
+export default function CodeBlock({ language, value }: CodeBlockProps) {
+  const [copied, setCopied] = useState(false);
+
+  const highlighted =
+    language && hljs.getLanguage(language)
+      ? hljs.highlight(value, { language }).value
+      : hljs.highlightAuto(value).value;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="relative my-3">
+      <div className="flex items-center justify-between rounded-t-lg bg-gray-800 px-4 py-2 text-xs text-gray-300">
+        <span>{language || 'text'}</span>
+        <button onClick={handleCopy} className="flex items-center gap-1 hover:text-white">
+          {copied ? <FiCheck className="w-3 h-3" /> : <FiCopy className="w-3 h-3" />}
+          {copied ? '已复制' : '复制'}
+        </button>
+      </div>
+      <pre className="hljs !mt-0 overflow-x-auto !rounded-t-none">
+        <code
+          className={`language-${language}`}
+          dangerouslySetInnerHTML={{ __html: highlighted }}
+        />
+      </pre>
+    </div>
+  );
+}
+```
+
+> 高亮由 `hljs.highlight()` 在组件内完成，`rehype-highlight` 不再参与块级代码（它会被自定义渲染器顶掉）。`hljs.highlight` 会转义 HTML，`dangerouslySetInnerHTML` 在这里是安全的；不要把它换成直接插入原始 `value`。
+
+### 12.4 修改 `src/components/MessageItem.tsx`（3 处）
+
+```tsx
+// 1) 改导入
+import MarkdownCode from './MarkdownCode';
+
+// 2) 删除 rehypeHighlight 的导入与使用
+import remarkGfm from 'remark-gfm';
+// <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+// 改为：
+<ReactMarkdown remarkPlugins={[remarkGfm]}>
+
+// 3) 改 components
+components={{ code: MarkdownCode }}
+```
+
+`onCopy` 传不传都不会报错，但按钮会没反应——由 12.6 在 `ChatArea` 补上。
+
+### 12.5 替换 `src/components/Sidebar.tsx`
+
+去掉写死的用量与头像编号，用量改为外部传入，未知时显示破折号。
+
+```tsx
+'use client';
+
+import { FiPlus, FiMessageSquare, FiTrash2 } from 'react-icons/fi';
+import type { Conversation } from '@/types';
+
+interface SidebarProps {
+  conversations: Conversation[];
+  currentId: string | null;
+  onSelect: (id: string) => void;
+  onNew: () => void;
+  onDelete: (id: string) => void;
+  collapsed: boolean;
+  onToggle: () => void;
+  usageLabel?: string;   // 例如 "本月已用 12.4%"，取不到就传 undefined
+}
+
+export default function Sidebar({
+  conversations, currentId, onSelect, onNew, onDelete, collapsed, onToggle, usageLabel,
+}: SidebarProps) {
+  return (
+    <>
+      {/* 遮罩只在移动端抽屉打开时出现 */}
+      {!collapsed && (
+        <div
+          className="fixed inset-0 z-20 bg-black/30 md:hidden"
+          onClick={onToggle}
+          aria-hidden
+        />
+      )}
+
+      <aside
+        className={`z-30 w-[260px] shrink-0 flex-col border-r border-ds-border bg-ds-sidebar md:static md:z-auto md:flex ${
+          collapsed ? 'hidden' : 'fixed inset-y-0 left-0 flex'
+        }`}
+      >
+        <div className="p-4">
+          <button
+            onClick={onNew}
+            className="flex w-full items-center gap-2 rounded-lg border border-ds-border px-4 py-2.5 text-sm font-medium text-ds-text transition-colors hover:bg-ds-hover"
+          >
+            <FiPlus className="w-4 h-4" />
+            新建对话
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-2">
+          {conversations.map((conv) => (
+            <div
+              key={conv.id}
+              onClick={() => onSelect(conv.id)}
+              className={`group mb-0.5 flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                conv.id === currentId
+                  ? 'bg-ds-hover text-ds-text'
+                  : 'text-ds-text-secondary hover:bg-ds-hover hover:text-ds-text'
+              }`}
+            >
+              <FiMessageSquare className="w-4 h-4 flex-shrink-0" />
+              <span className="flex-1 truncate">{conv.title}</span>
+              <button
+                onClick={(e) => { e.stopPropagation(); onDelete(conv.id); }}
+                aria-label="删除会话"
+                className="opacity-0 transition-opacity group-hover:opacity-100"
+              >
+                <FiTrash2 className="w-3.5 h-3.5 text-ds-text-secondary hover:text-red-500" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="border-t border-ds-border p-4">
+          <div className="mb-2 text-xs text-ds-text-secondary">
+            用量：{usageLabel ?? '—'}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-ds-text">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-ds-primary text-xs text-white">
+              AI
+            </div>
+            <span>当前用户</span>
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}
+```
+
+> 用量标签由页面传入，取不到就是「—」。**不要为占位写任何具体数字**，那是上一版最容易被当成真实数据带出去的地方。
+
+### 12.6 修改 `src/components/ChatArea.tsx`（1 处）
+
+给 `MessageItem` 补 `onCopy`：
+
+```tsx
+<MessageItem
+  key={msg.id}
+  message={{ ...msg, content: showStreaming ? streamingContent : msg.content }}
+  isStreaming={showStreaming}
+  onCopy={() => navigator.clipboard.writeText(msg.content)}
+  onRegenerate={!isStreaming && isLast && msg.role === 'assistant' ? onRegenerate : undefined}
+/>
+```
+
+### 12.7 替换 `src/app/api/v1/chat/route.ts`
+
+补上入参校验、超时、异常兜底、反代不缓冲。
+
+```typescript
+import { NextRequest } from 'next/server';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const MAX_MESSAGES = 60;
+const MAX_CONTENT = 20000;
+const UPSTREAM_TIMEOUT_MS = 120_000;
+
+function gatewayBase(): string {
+  return (process.env.AI_GATEWAY_BASE ?? 'https://aigate.catl.com/v1').replace(/\/+$/, '');
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+export async function POST(req: NextRequest) {
+  // 1. 访问口令（未配置时跳过，便于本地调试；生产必须配）
+  const required = process.env.APP_ACCESS_TOKEN;
+  if (required) {
+    const got = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+    if (got !== required) return json({ error: 'unauthorized' }, 401);
+  }
+
+  // 2. 入参校验
+  let body: { model?: string; messages?: unknown; reasoning_effort?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'invalid json body' }, 400);
+  }
+
+  const messages = body.messages;
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return json({ error: 'messages is required' }, 400);
+  }
+  if (messages.length > MAX_MESSAGES) {
+    return json({ error: `messages exceeds ${MAX_MESSAGES}` }, 413);
+  }
+  for (const m of messages as Array<{ role?: string; content?: unknown }>) {
+    if (typeof m?.content !== 'string' || m.content.length > MAX_CONTENT) {
+      return json({ error: `single message exceeds ${MAX_CONTENT} chars` }, 413);
+    }
+  }
+
+  const key = process.env.AI_GATEWAY_KEY;
+  if (!key) return json({ error: 'AI_GATEWAY_KEY not configured' }, 500);
+
+  // 3. 上游请求，带超时与客户端断开联动
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  req.signal.addEventListener('abort', () => controller.abort());
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${gatewayBase()}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: body.model || 'DeepSeek-V4-Pro',
+        messages,
+        stream: true,
+        ...(body.reasoning_effort ? { reasoning_effort: body.reasoning_effort } : {}),
+      }),
+      signal: controller.signal,
+    });
+  } catch {
+    clearTimeout(timer);
+    return json({ error: 'gateway unreachable or timeout' }, 502);
+  }
+
+  if (!upstream.ok) {
+    clearTimeout(timer);
+    const text = await upstream.text().catch(() => '');
+    return json({ error: true, message: text.slice(0, 500) }, upstream.status);
+  }
+  if (!upstream.body) {
+    clearTimeout(timer);
+    return json({ error: 'gateway returned empty stream' }, 502);
+  }
+
+  // 4. 透传
+  const reader = upstream.body.getReader();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(c) {
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          c.enqueue(value);
+        }
+      } catch (e) {
+        c.error(e);
+      } finally {
+        clearTimeout(timer);
+        try { c.close(); } catch { /* 已关闭 */ }
+      }
+    },
+    cancel(reason) {
+      clearTimeout(timer);
+      controller.abort(reason);
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+```
+
+### 12.8 修改 `src/hooks/useStreaming.ts`（2 处）
+
+前端要带口令，`stream()` 的选项加 `headers`：
+
+```typescript
+interface StreamOptions {
+  url: string;
+  body: unknown;
+  headers?: Record<string, string>;
+  onMessage: (chunk: string) => void;
+  onDone: () => void;
+  onError: (e: Error) => void;
+}
+```
+
+```typescript
+await fetchEventSource(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...(headers ?? {}) },
+  body: JSON.stringify(body),
+  signal: controller.signal,
+  // ...其余不变
+});
+```
+
+`useChat` 里统一带上：
+
+```typescript
+const token = typeof window !== 'undefined' ? sessionStorage.getItem('access-token') : null;
+await stream({
+  url: '/api/v1/chat',
+  headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  // ...
+});
+```
+
+### 12.9 替换 `src/hooks/useChat.ts`（会话隔离版）
+
+**这一版是修复「切换会话不换消息」的核心。** 消息按会话 id 分桶存在 localStorage。
+
+```typescript
+'use client';
+
+import { useCallback, useState } from 'react';
+import { useStreaming } from './useStreaming';
+import useLocalStorage from './useLocalStorage';
+import { generateId } from '@/lib/utils';
+import type { ChatMessage } from '@/types';
+
+interface UseChatOptions {
+  conversationId: string | null;
+  model: string;
+  deepThink: boolean;
+  /** 当前没有会话时，创建一个并返回 id */
+  ensureConversation: () => string;
+  /** 首条用户消息发出时回调，用于生成会话标题 */
+  onTitle?: (id: string, title: string) => void;
+}
+
+export function useChat({ conversationId, model, deepThink, ensureConversation, onTitle }: UseChatOptions) {
+  const [store, setStore] = useLocalStorage<Record<string, ChatMessage[]>>('chat-messages', {});
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingContent, setStreamingContent] = useState('');
+  const { stream, stop } = useStreaming();
+
+  const messages = conversationId ? store[conversationId] ?? [] : [];
+
+  const write = useCallback(
+    (cid: string, updater: (prev: ChatMessage[]) => ChatMessage[]) => {
+      setStore((prev) => ({ ...prev, [cid]: updater(prev[cid] ?? []) }));
+    },
+    [setStore],
+  );
+
+  const run = useCallback(
+    async (cid: string, history: ChatMessage[], content: string) => {
+      const userMsg: ChatMessage = {
+        id: generateId(), role: 'user', content, createdAt: Date.now(),
+      };
+      const assistantMsg: ChatMessage = {
+        id: generateId(), role: 'assistant', content: '', model, createdAt: Date.now(),
+      };
+      const base = [...history, userMsg];
+
+      write(cid, () => [...base, assistantMsg]);
+      setIsStreaming(true);
+      setStreamingContent('');
+
+      let acc = '';
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('access-token') : null;
+
+      await stream({
+        url: '/api/v1/chat',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: {
+          model,
+          messages: base.map((m) => ({ role: m.role, content: m.content })),
+          ...(deepThink && { reasoning_effort: 'high' }),
+        },
+        onMessage: (chunk) => {
+          acc += chunk;
+          setStreamingContent(acc);
+        },
+        onDone: () => {
+          write(cid, (prev) =>
+            prev.map((m) =>
+              m.id === assistantMsg.id ? { ...m, content: acc || '（模型没有返回内容）' } : m,
+            ),
+          );
+          setIsStreaming(false);
+          setStreamingContent('');
+        },
+        onError: (e) => {
+          write(cid, (prev) =>
+            prev.map((m) => (m.id === assistantMsg.id ? { ...m, content: `出错了：${e.message}` } : m)),
+          );
+          setIsStreaming(false);
+          setStreamingContent('');
+        },
+      });
+    },
+    [model, deepThink, stream, write],
+  );
+
+  const send = useCallback(
+    (content: string) => {
+      if (isStreaming || !content.trim()) return;
+      const cid = conversationId ?? ensureConversation();
+      const history = store[cid] ?? [];
+      if (history.every((m) => m.role !== 'user')) {
+        onTitle?.(cid, content.slice(0, 20));
+      }
+      void run(cid, history, content);
+    },
+    [conversationId, ensureConversation, isStreaming, onTitle, run, store],
+  );
+
+  const regenerate = useCallback(() => {
+    if (isStreaming || !conversationId) return;
+    const history = store[conversationId] ?? [];
+    const lastUserIndex = history.map((m) => m.role).lastIndexOf('user');
+    if (lastUserIndex < 0) return;
+    void run(conversationId, history.slice(0, lastUserIndex), history[lastUserIndex].content);
+  }, [conversationId, isStreaming, run, store]);
+
+  return { messages, isStreaming, streamingContent, send, stop, regenerate };
+}
+```
+
+> 与旧版的三个差别：消息按 `conversationId` 分桶；`send` 在无会话时先建会话；首条消息触发 `onTitle`。`setMessages` 不再对外暴露，页面不需要它。
+
+### 12.10 替换 `src/app/page.tsx`
+
+```tsx
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Sidebar from '@/components/Sidebar';
+import ChatArea from '@/components/ChatArea';
+import InputArea from '@/components/InputArea';
+import EmptyState from '@/components/EmptyState';
+import { useChat } from '@/hooks/useChat';
+import { useConversations } from '@/hooks/useConversations';
+import useLocalStorage from '@/hooks/useLocalStorage';
+import { MODELS, DEFAULT_MODEL } from '@/lib/models';
+
+export default function ChatPage() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [selectedModel, setSelectedModel] = useLocalStorage('chat-model', DEFAULT_MODEL);
+  const [deepThink, setDeepThink] = useLocalStorage('chat-deep-think', false);
+  const [usageLabel, setUsageLabel] = useState<string | undefined>(undefined);
+
+  const {
+    conversations, currentId, selectConversation, newConversation, deleteConversation, updateTitle,
+  } = useConversations();
+
+  const ensureConversation = useCallback(() => newConversation().id, [newConversation]);
+
+  const { messages, isStreaming, streamingContent, send, stop, regenerate } = useChat({
+    conversationId: currentId,
+    model: selectedModel,
+    deepThink,
+    ensureConversation,
+    onTitle: updateTitle,
+  });
+
+  // 首次进入：没有会话就建一个；有会话但未选中，就选第一条
+  useEffect(() => {
+    if (conversations.length === 0) newConversation();
+    else if (!currentId) selectConversation(conversations[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 用量标签（接口不可用时保持 undefined，显示「—」）
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/v1/usage')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive && d && typeof d.total_usage === 'number') {
+          setUsageLabel(`$${d.total_usage.toFixed(2)}`);
+        }
+      })
+      .catch(() => { /* 忽略，保持 — */ });
+    return () => { alive = false; };
+  }, []);
+
+  const handleSend = () => {
+    if (!input.trim() || isStreaming) return;
+    send(input);
+    setInput('');
+    setSidebarOpen(false);
+  };
+
+  return (
+    <div className="flex h-screen overflow-hidden">
+      <Sidebar
+        conversations={conversations}
+        currentId={currentId}
+        onSelect={(id) => { selectConversation(id); setSidebarOpen(false); }}
+        onNew={() => { newConversation(); setSidebarOpen(false); }}
+        onDelete={deleteConversation}
+        collapsed={!sidebarOpen}
+        onToggle={() => setSidebarOpen((v) => !v)}
+        usageLabel={usageLabel}
+      />
+
+      <main className="flex h-full flex-1 flex-col">
+        <div className="flex items-center gap-2 border-b border-ds-border px-4 py-2 md:hidden">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="rounded-lg border border-ds-border px-3 py-1.5 text-sm text-ds-text"
+          >
+            会话
+          </button>
+          <span className="truncate text-sm text-ds-text-secondary">
+            {conversations.find((c) => c.id === currentId)?.title ?? '新对话'}
+          </span>
+        </div>
+
+        {messages.length === 0 && !isStreaming ? (
+          <div className="flex flex-1 items-center justify-center">
+            <EmptyState />
+          </div>
+        ) : (
+          <ChatArea
+            messages={messages}
+            isStreaming={isStreaming}
+            streamingContent={streamingContent}
+            onRegenerate={regenerate}
+          />
+        )}
+
+        <InputArea
+          value={input}
+          onChange={setInput}
+          onSend={handleSend}
+          disabled={isStreaming}
+          models={MODELS}
+          selectedModel={selectedModel}
+          onModelChange={setSelectedModel}
+          deepThink={deepThink}
+          onDeepThinkChange={setDeepThink}
+        />
+      </main>
+    </div>
+  );
+}
+```
+
+> **两个容易踩的点**：① `currentId` 不持久化，刷新后会回到第一条会话，这是有意的简化；要保留「上次打开的那条」，把 `currentId` 也放进 `useLocalStorage`。② `useLocalStorage` 用惰性初始化读取，客户端首帧与服务端渲染可能不一致，控制台出现 hydration 警告时，在 `<html>` 或包裹层加 `suppressHydrationWarning`，不要为此改成 `useEffect` 读取——那会让首屏必然空一轮，`useEffect` 里的建会话逻辑就会多建一个空会话。
+>
+> `stop` 已从 `useChat` 返回，若 `InputArea` 需要「停止生成」按钮，把 `stop` 传进去，在 `disabled` 状态下渲染停止键。当前 `InputArea` 没有这个键，属可选增强。
+
+### 12.11 补两个工程文件
+
+`.gitignore`：
+
+```gitignore
+node_modules/
+.next/
+out/
+build/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+```
+
+`.env.example`：
+
+```env
+# 必填：AI 网关密钥（只在服务端使用，不要加 NEXT_PUBLIC_）
+AI_GATEWAY_KEY=sk-xxxxxxxx
+
+# 可选：网关地址，默认 https://aigate.catl.com/v1
+AI_GATEWAY_BASE=https://aigate.catl.com/v1
+
+# 可选：访问口令。生产必填，未配置时接口不校验口令
+APP_ACCESS_TOKEN=
+
+# 可选：部署在子路径时填写，例如 /a261203zbhw
+NEXT_PUBLIC_BASE_PATH=
+```
+
+### 12.12 补两个兜底页面
+
+```tsx
+// src/app/error.tsx
+'use client';
+
+export default function GlobalError({
+  error, reset,
+}: { error: Error & { digest?: string }; reset: () => void }) {
+  return (
+    <div className="flex h-screen flex-col items-center justify-center gap-3">
+      <p className="text-sm text-ds-text">页面出错了：{error.message}</p>
+      <button onClick={reset} className="rounded-lg bg-ds-primary px-4 py-2 text-sm text-white">
+        重试
+      </button>
+    </div>
+  );
+}
+```
+
+```tsx
+// src/app/loading.tsx
+export default function Loading() {
+  return (
+    <div className="flex h-screen items-center justify-center text-sm text-ds-text-secondary">
+      加载中…
+    </div>
+  );
+}
+```
+
+---
+
+## 13. 安全与限流（上线前必做）
+
+### 13.1 三层防护
+
+| 层 | 作用 | 实现 |
+|---|---|---|
+| 访问口令 | 拦住拿到地址就能用的人 | `APP_ACCESS_TOKEN` + 前端 `sessionStorage` |
+| 单请求限额 | 拦住超长文本、超多轮次 | 12.7 里的 `MAX_MESSAGES` / `MAX_CONTENT` |
+| 频率限制 | 拦住脚本刷额度 | 见 13.3 |
+
+### 13.2 口令怎么给到前端
+
+口令不能写进代码，也不能放在 `NEXT_PUBLIC_` 变量里。最简做法：进页面时让用户输一次，存 `sessionStorage`，随请求带 `Authorization`。
+
+```tsx
+// src/components/TokenGate.tsx（可选增强）
+'use client';
+
+import { useEffect, useState } from 'react';
+
+export function TokenGate({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [value, setValue] = useState('');
+
+  useEffect(() => {
+    if (sessionStorage.getItem('access-token')) setReady(true);
+  }, []);
+
+  if (ready) return <>{children}</>;
+
+  return (
+    <div className="flex h-screen items-center justify-center">
+      <div className="w-80 space-y-3">
+        <div className="text-sm text-ds-text">请输入访问口令</div>
+        <input
+          type="password"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="w-full rounded-lg border border-ds-border px-3 py-2 text-sm outline-none focus:border-ds-primary"
+        />
+        <button
+          onClick={() => {
+            if (!value.trim()) return;
+            sessionStorage.setItem('access-token', value.trim());
+            setReady(true);
+          }}
+          className="w-full rounded-lg bg-ds-primary py-2 text-sm text-white"
+        >
+          进入
+        </button>
+      </div>
+    </div>
+  );
+}
+```
+
+在 `layout.tsx` 里包住 `{children}` 即可。口令错了会在发送时收到 401，前端显示「认证失败 (401)，请检查 API Key 配置」。
+
+> 这是「防误用」级别，不是「防攻击」级别。真正的身份认证要接公司 SSO，那是另一套工作量，别用这个口令方案对外。
+
+### 13.3 频率限制（单实例内存版）
+
+多实例部署下内存计数不共享，需要 Redis；单容器足够用这个。
+
+```typescript
+// src/lib/rate-limit.ts
+const WINDOW_MS = 60_000;
+const MAX_PER_WINDOW = 20;
+
+const hits = new Map<string, number[]>();
+
+export function allow(key: string): boolean {
+  const now = Date.now();
+  const list = (hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (list.length >= MAX_PER_WINDOW) {
+    hits.set(key, list);
+    return false;
+  }
+  list.push(now);
+  hits.set(key, list);
+  return true;
+}
+```
+
+在 `route.ts` 校验口令之后插入：
+
+```typescript
+import { allow } from '@/lib/rate-limit';
+// ...
+const who = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+if (!allow(who)) return json({ error: 'too many requests' }, 429);
+```
+
+### 13.4 反代与网关侧注意
+
+- Nginx 必须关缓冲：`proxy_buffering off;`，或依赖 12.7 已加的 `X-Accel-Buffering: no`。
+- 网关侧如果有单独配额，把 `AI_GATEWAY_KEY` 用成一个专用 key，便于单独限流与吊销，不要和别的系统共用。
+- 不要把 `AI_GATEWAY_KEY` 打进镜像层（`ENV` 指令会留在镜像历史里），用运行时环境变量注入。
+
+---
+
+## 14. 容器部署
+
+### 14.1 `Dockerfile`
+
+配合 2.5 的 `output: 'standalone'`：
+
+```dockerfile
+FROM node:20-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json* ./
+RUN npm ci
+
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+USER nextjs
+EXPOSE 3000
+CMD ["node", "server.js"]
+```
+
+### 14.2 `start.sh`
+
+```bash
+#!/usr/bin/env sh
+set -eu
+: "${AI_GATEWAY_KEY:?AI_GATEWAY_KEY 未设置}"
+exec node server.js
+```
+
+### 14.3 `docker-compose.yml`
+
+```yaml
+services:
+  ai-chat:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      AI_GATEWAY_KEY: ${AI_GATEWAY_KEY}
+      AI_GATEWAY_BASE: ${AI_GATEWAY_BASE:-https://aigate.catl.com/v1}
+      APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:-}
+    restart: unless-stopped
+```
+
+### 14.4 子路径部署
+
+```bash
+NEXT_PUBLIC_BASE_PATH=/a261203zbhw npm run build
+```
+
+构建时就要带上，运行时改无效——`basePath` 是编译期注入的。前端请求一律用相对路径，不要拼域名。
+
+---
+
+## 15. 上线前检查表
+
+**能跑**
+- [ ] `npm run build` 零错误
+- [ ] 代码块有高亮、能复制（验证 12.2 / 12.3 生效）
+- [ ] 新建会话后消息为空，切回旧会话消息还在（验证 12.9）
+- [ ] 首条消息发出后，侧边栏标题从「新对话」变成消息前 20 字
+- [ ] 侧边栏底部没有写死的金额或编号（验证 12.5）
+
+**安全**
+- [ ] `.env.local` 不在 Git 里（`git status` 看不到）
+- [ ] 仓库历史里搜不到 `sk-`（`git log -p | grep sk-`）
+- [ ] 生产环境配了 `APP_ACCESS_TOKEN`，不带口令请求返回 401
+- [ ] 超过 60 条消息或单条 2 万字的请求返回 413
+- [ ] 同一 IP 一分钟第 21 次请求返回 429
+
+**部署**
+- [ ] 容器内只有运行时环境变量，镜像里没有 key
+- [ ] 反代关闭缓冲，流式是真逐字
+- [ ] 子路径部署时静态资源 200，不是 404
+- [ ] 网关断开时页面给出错误提示，不白屏
+
+---
+
+## 附录 E：v1.3 变更记录
+
+| 项 | 变更 |
+|---|---|
+| 修复 P0-1 | 新增 `MarkdownCode` 适配层，`CodeBlock` 改用 `hljs.highlight`，解决 react-markdown v9 类型不匹配导致的构建失败 |
+| 修复 P0-2 | `useChat` 改为按会话 id 分桶存储，切换会话生效；`send` 自动创建会话 |
+| 修复 P0-3 | 首条消息回调 `onTitle`，会话标题不再是固定的「新对话」 |
+| 修复 P0-4 | 删除 Sidebar 写死的 `$223.78` 与 `60401094`，用量改为接口传入 |
+| 修复 P1-5 | 补 `.gitignore` 与 `.env.example`，密钥不再进仓库 |
+| 修复 P1-6 | 新增第 13 章：口令、单请求限额、频率限制 |
+| 修复 P1-7 | `route.ts` 补入参校验、120 秒超时、`X-Accel-Buffering: no`、客户端断开联动 |
+| 修复 P1-8 | 新增第 14 章：Dockerfile、start.sh、compose、子路径构建 |
+| 修复 P2-9 | `ChatArea` 补传 `onCopy` |
+| 修复 P2-10 | Sidebar 改为移动端抽屉式，主页面加小屏会话按钮 |
+| 修复 P2-11 | 会话消息改由 `useLocalStorage` 分桶持久化，刷新不丢 |
+| 修复 P2-12 | 补 `error.tsx` / `loading.tsx` 兜底页 |
+| 修复 P2-13 | usage 单位按「美元」展示，接口不可用时显示「—」 |
