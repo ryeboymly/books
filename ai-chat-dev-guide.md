@@ -3,7 +3,7 @@
 > **整合来源**：LobeChat（UI 设计）+ NextChat（流式逻辑）+ Monte9（工程结构）  
 > **技术栈**：Next.js 14 App Router + React 18 + Tailwind CSS  
 > **AI 网关**：`aigate.catl.com/v1`（OpenAI 兼容接口）  
-> **文档版本**：v1.3（自足版 + 审计修复包）
+> **文档版本**：v1.4（自足版 + 审计修复 + 记忆融合）
 > **本版目标**：拿到本文档即可从零写出可运行工程，无需再查外部资料  
 > **更新日期**：2026-12-04  
 
@@ -26,6 +26,7 @@
 13. [安全与限流](#13-安全与限流上线前必做)
 14. [容器部署](#14-容器部署)
 15. [上线前检查表](#15-上线前检查表)
+16. [记忆与会话持久化（v1.4 融合方案）](#16-记忆与会话持久化v14-融合方案)
 
 ---
 
@@ -2941,3 +2942,462 @@ NEXT_PUBLIC_BASE_PATH=/a261203zbhw npm run build
 | 修复 P2-11 | 会话消息改由 `useLocalStorage` 分桶持久化，刷新不丢 |
 | 修复 P2-12 | 补 `error.tsx` / `loading.tsx` 兜底页 |
 | 修复 P2-13 | usage 单位按「美元」展示，接口不可用时显示「—」 |
+
+---
+
+## 16. 记忆与会话持久化（v1.4 融合方案）
+
+### 16.1 先把三件事分开
+
+| 概念 | 现在有没有 | 边界 |
+|------|-----------|------|
+| 上下文 | 有 | 当前会话的消息全部重发给模型，受 60 条 / 单条 2 万字限制 |
+| 历史 | 有，但只在本机 | localStorage，换浏览器即丢，多人同机可见 |
+| 记忆 | 没有 | 跨会话不保留任何用户事实 |
+
+本章解决后两个。**不要指望模型自己“记住”**——它不是记忆，只是每次把同一段文字重新读一遍。
+
+### 16.2 选型对比（2026-12 实测数据）
+
+| 方案 | Star | 许可证 | 形态 | 接入成本 | 适配判断 |
+|------|------|--------|------|---------|---------|
+| `mem0ai/mem0` | 70.0k | Apache-2.0 | Python 库 + TS SDK `mem0ai` | 中 | **最贴合**。`npm i mem0ai` 即可，不强制额外服务 |
+| `letta-ai/letta` | 25.6k | Apache-2.0 | Python 独立服务 | 高 | 功能全，但要单开容器 + 自己的 DB |
+| `getzep/zep` | 5.0k | Apache-2.0 | Go/Python 服务 | 高 | 企业级，Go 服务，运维重 |
+| `memodb-io/memobase` | 3.0k | Apache-2.0 | Python 服务 | 高 | 偏用户画像，仍需独立服务 |
+| `LibreChat-AI/LibreChat` | 47.8k | MIT | 完整聊天平台（MongoDB） | 不适用 | 不适合内嵌，**只参考其会话 schema 思路** |
+| 自建 SQLite | — | — | 无额外依赖 | 低 | 单容器、内网、几十人规模的最优解 |
+
+**结论：单容器内网部署选自建；已有 Python 生态、要做多用户画像再上 mem0。** 本章两套都给，代码可以并存（自建为主，mem0 为可选增强）。
+
+### 16.3 方案 A：自建 SQLite（推荐）
+
+#### 16.3.1 依赖与构建配置
+
+```bash
+npm i better-sqlite3
+npm i -D @types/better-sqlite3
+```
+
+`better-sqlite3` 是原生模块，Next.js 打包时必须外置，否则 standalone 产物运行时报 `Cannot find module`：
+
+```javascript
+// next.config.mjs 追加
+const nextConfig = {
+  // ...原配置
+  experimental: {
+    serverComponentsExternalPackages: ['better-sqlite3'],
+  },
+};
+```
+
+#### 16.3.2 表结构
+
+```sql
+CREATE TABLE IF NOT EXISTS conversations (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL DEFAULT 'local',
+  title       TEXT NOT NULL DEFAULT '新对话',
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id              TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  role            TEXT NOT NULL,          -- user | assistant
+  content         TEXT NOT NULL,
+  created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, created_at);
+
+CREATE TABLE IF NOT EXISTS memories (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL DEFAULT 'local',
+  content      TEXT NOT NULL,             -- 一条事实，一句话
+  keywords     TEXT NOT NULL DEFAULT '',  -- 空格分隔，用于粗召回
+  source_conv  TEXT,                      -- 来源会话，便于追溯与删除
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_memories_user ON memories(user_id, last_used_at);
+```
+
+设计取舍：
+
+- **不做向量检索**。内网几十人、记忆量在千条以内，关键词 + 时间衰减足够；上向量要多一个 embedding 服务和一库依赖。
+- **一条记忆一句话**，不做长文档切片。切片是给知识库用的，不是给“记住你是谁”用的。
+- **`source_conv` 保留来源**，用户要求删某段对话时能连带删掉它产生的记忆。
+
+#### 16.3.3 `src/lib/db.ts`
+
+```typescript
+import Database from 'better-sqlite3';
+import path from 'node:path';
+import fs from 'node:fs';
+
+const file = process.env.SQLITE_PATH ?? path.join(process.cwd(), 'data', 'app.db');
+fs.mkdirSync(path.dirname(file), { recursive: true });
+
+const db = new Database(file);
+db.pragma('journal_mode = WAL');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT 'local',
+  title TEXT NOT NULL DEFAULT '新对话', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
+  content TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, created_at);
+CREATE TABLE IF NOT EXISTS memories (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT 'local', content TEXT NOT NULL,
+  keywords TEXT NOT NULL DEFAULT '', source_conv TEXT, created_at INTEGER NOT NULL, last_used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_memories_user ON memories(user_id, last_used_at);
+`);
+
+export default db;
+```
+
+#### 16.3.4 会话与消息 API
+
+```typescript
+// src/app/api/conversations/route.ts
+import { NextRequest } from 'next/server';
+import db from '@/lib/db';
+import { randomUUID } from 'node:crypto';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  const rows = db.prepare(
+    `SELECT id, title, created_at AS createdAt, updated_at AS updatedAt
+     FROM conversations WHERE user_id = 'local' ORDER BY updated_at DESC LIMIT 200`,
+  ).all();
+  return Response.json({ conversations: rows });
+}
+
+export async function POST(req: NextRequest) {
+  const body = await req.json().catch(() => ({}));
+  const now = Date.now();
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?, 'local', ?, ?, ?)`,
+  ).run(id, String(body.title ?? '新对话').slice(0, 40), now, now);
+  return Response.json({ id, title: body.title ?? '新对话', createdAt: now, updatedAt: now });
+}
+```
+
+```typescript
+// src/app/api/conversations/[id]/route.ts
+import db from '@/lib/db';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function GET(_: Request, { params }: { params: { id: string } }) {
+  const messages = db.prepare(
+    `SELECT id, role, content, created_at AS createdAt FROM messages
+     WHERE conversation_id = ? ORDER BY created_at ASC`,
+  ).all(params.id);
+  return Response.json({ messages });
+}
+
+export async function DELETE(_: Request, { params }: { params: { id: string } }) {
+  const tx = db.transaction((id: string) => {
+    db.prepare(`DELETE FROM messages WHERE conversation_id = ?`).run(id);
+    db.prepare(`DELETE FROM conversations WHERE id = ?`).run(id);
+    db.prepare(`DELETE FROM memories WHERE source_conv = ?`).run(id);
+  });
+  tx(params.id);
+  return Response.json({ ok: true });
+}
+```
+
+#### 16.3.5 在聊天路由里落库 + 召回记忆
+
+在 12.7 的 `route.ts` 里插入三段逻辑（其余不动）：
+
+```typescript
+// 顶部
+import db from '@/lib/db';
+import { randomUUID } from 'node:crypto';
+
+// ① 召回：放在入参校验之后、fetch 之前
+const userId = 'local';
+const lastUserText = String((messages as Array<{ role: string; content: string }>)
+  .filter((m) => m.role === 'user').at(-1)?.content ?? '');
+
+const candidates = db.prepare(
+  `SELECT id, content, keywords, last_used_at AS lastUsedAt FROM memories
+   WHERE user_id = ? ORDER BY last_used_at DESC NULLS LAST LIMIT 200`,
+).all(userId) as Array<{ id: string; content: string; keywords: string; lastUsedAt: number | null }>;
+
+const picked = candidates
+  .map((m) => {
+    let score = 0;
+    for (const kw of m.keywords.split(/\s+/).filter(Boolean)) {
+      if (kw.length >= 2 && lastUserText.includes(kw)) score += 2;
+    }
+    // 时间衰减：30 天前用过的降权
+    const days = m.lastUsedAt ? (Date.now() - m.lastUsedAt) / 86400000 : 999;
+    score += Math.max(0, 1 - days / 30);
+    return { ...m, score };
+  })
+  .filter((m) => m.score > 0.3)
+  .sort((a, b) => b.score - a.score)
+  .slice(0, 5);
+
+const memoryBlock = picked.length
+  ? `以下是关于当前用户的长期记忆，仅在相关时使用：\n${picked.map((m) => `- ${m.content}`).join('\n')}`
+  : '';
+
+const finalMessages = memoryBlock
+  ? [{ role: 'system', content: memoryBlock }, ...(messages as object[])]
+  : messages;
+
+// ② 落库用户消息：紧随其后
+const convId = String(body.conversation_id ?? '');
+if (convId) {
+  db.prepare(`INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?,?,?,?,?)`)
+    .run(randomUUID(), convId, 'user', lastUserText, Date.now());
+  db.prepare(`UPDATE conversations SET updated_at = ? WHERE id = ?`).run(Date.now(), convId);
+  db.prepare(`UPDATE memories SET last_used_at = ? WHERE id IN (${picked.map(() => '?').join(',') || "''"})`)
+    .run(Date.now(), ...picked.map((m) => m.id));
+}
+
+// ③ 请求体改用 finalMessages，并在流结束后落助手回复
+// body: JSON.stringify({ model, messages: finalMessages, stream: true, ... })
+
+// 在 ReadableStream 的 finally 里累积并写库：
+let assistantText = '';
+const decoder = new TextDecoder();
+// 循环内：assistantText += decoder.decode(value, { stream: true });
+// 但 value 是 SSE 原文，需要解析 data: 行取 delta.content，见下
+```
+
+助手回复落库要解析 SSE。用一个小工具，在透传时顺手抽取：
+
+```typescript
+function extractDelta(sseChunk: string): string {
+  let out = '';
+  for (const line of sseChunk.split('\n')) {
+    const t = line.trim();
+    if (!t.startsWith('data:')) continue;
+    const payload = t.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const j = JSON.parse(payload);
+      out += j.choices?.[0]?.delta?.content ?? '';
+    } catch { /* 跳过半包 */ }
+  }
+  return out;
+}
+```
+
+> SSE 分块可能把一行斩成两半，严格做法要保留一个跨块缓冲。内网够用时可以先接受偶发丢字；要严谨就把 `extractDelta` 改成带 `buffer` 的有状态解析器。
+
+#### 16.3.6 记忆抽取（每轮结束后异步跑）
+
+```typescript
+// src/app/api/memories/extract/route.ts
+import { NextRequest } from 'next/server';
+import db from '@/lib/db';
+import { randomUUID } from 'node:crypto';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const PROMPT = `从下面这段对话里抽取关于用户的长期事实，最多 3 条。
+只抽稳定信息（身份、职业、长期偏好、正在做的项目、明确的目标），
+不抽一次性的情绪、临时安排、提问内容。
+每条一句话，不超过 30 字，并给 1-3 个用于检索的关键词。
+只输出 JSON 数组，形如 [{"content":"...","keywords":["...","..."]}]，不要任何解释。`;
+
+export async function POST(req: NextRequest) {
+  const { conversationId } = await req.json().catch(() => ({ conversationId: '' }));
+  if (!conversationId) return Response.json({ ok: false }, { status: 400 });
+
+  const rows = db.prepare(
+    `SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 20`,
+  ).all(conversationId) as Array<{ role: string; content: string }>;
+  if (rows.length < 2) return Response.json({ ok: true, added: 0 });
+
+  const dialogue = rows.reverse().map((r) => `${r.role}: ${r.content}`).join('\n');
+  const key = process.env.AI_GATEWAY_KEY ?? '';
+  const base = (process.env.AI_GATEWAY_BASE ?? 'https://aigate.catl.com/v1').replace(/\/+$/, '');
+
+  const resp = await fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: process.env.MEMORY_MODEL ?? 'DeepSeek-V4-Flash',
+      messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: dialogue }],
+      temperature: 0.2,
+    }),
+  }).catch(() => null);
+
+  if (!resp?.ok) return Response.json({ ok: false }, { status: 502 });
+
+  const data = await resp.json().catch(() => null);
+  const text: string = data?.choices?.[0]?.message?.content ?? '';
+  const jsonText = text.slice(text.indexOf('['), text.lastIndexOf(']') + 1);
+
+  let items: Array<{ content?: string; keywords?: string[] }> = [];
+  try { items = JSON.parse(jsonText); } catch { return Response.json({ ok: true, added: 0 }); }
+
+  const insert = db.prepare(
+    `INSERT INTO memories (id, user_id, content, keywords, source_conv, created_at)
+     VALUES (?, 'local', ?, ?, ?, ?)`,
+  );
+  const exists = db.prepare(`SELECT 1 FROM memories WHERE content = ? LIMIT 1`);
+
+  let added = 0;
+  for (const it of items.slice(0, 3)) {
+    const content = String(it.content ?? '').trim();
+    if (content.length < 4 || content.length > 60) continue;
+    if (exists.get(content)) continue;
+    insert.run(randomUUID(), content, (it.keywords ?? []).join(' '), conversationId, Date.now());
+    added += 1;
+  }
+  return Response.json({ ok: true, added });
+}
+```
+
+#### 16.3.7 前端改造点
+
+| 位置 | 改什么 |
+|------|--------|
+| `useConversations` | 不再用 localStorage，改为挂载时 `GET /api/conversations`，新建走 `POST`，删除走 `DELETE` |
+| `useChat` | 打开会话时 `GET /api/conversations/:id` 拿历史；请求体加 `conversation_id` |
+| `onDone` | 追加一次 `fetch('/api/memories/extract', { method:'POST', body: JSON.stringify({ conversationId }) })`，不 await |
+| Sidebar | 不变，数据结构仍是 `{id,title}` |
+
+`useChat` 的关键改动只有三处：
+
+```typescript
+// 1) 不再用 useLocalStorage 存消息，改为 state + 拉取
+const [messages, setMessages] = useState<ChatMessage[]>([]);
+useEffect(() => {
+  if (!conversationId) { setMessages([]); return; }
+  fetch(`/api/conversations/${conversationId}`)
+    .then((r) => r.json())
+    .then((d) => setMessages(d.messages ?? []));
+}, [conversationId]);
+
+// 2) 请求体加会话 id
+body: { model, messages: [...], conversation_id: cid, ...(deepThink && { reasoning_effort: 'high' }) }
+
+// 3) onDone 里触发抽取（不阻塞 UI）
+void fetch('/api/memories/extract', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ conversationId: cid }),
+});
+```
+
+### 16.4 方案 B：接 mem0（可选增强）
+
+#### 16.4.1 安装与最小配置
+
+```bash
+npm i mem0ai
+```
+
+```typescript
+// src/lib/memory.ts
+import { Memory } from 'mem0ai/oss';
+
+const base = (process.env.AI_GATEWAY_BASE ?? 'https://aigate.catl.com/v1').replace(/\/+$/, '');
+
+export const memory = new Memory({
+  llm: {
+    provider: 'openai',
+    config: {
+      apiKey: process.env.AI_GATEWAY_KEY ?? '',
+      model: process.env.MEMORY_MODEL ?? 'DeepSeek-V4-Flash',
+      baseURL: base,
+    },
+  },
+  embedder: {
+    provider: 'openai',
+    config: {
+      apiKey: process.env.AI_GATEWAY_KEY ?? '',
+      model: 'text-embedding-3-small',
+      baseURL: base,
+    },
+  },
+  vectorStore: {
+    provider: 'memory',
+    config: { collectionName: 'memories', dimension: 1536 },
+  },
+});
+```
+
+#### 16.4.2 三个调用点
+
+```typescript
+// 写完一轮对话后
+await memory.add(
+  messages.map((m) => ({ role: m.role, content: m.content })),
+  { userId: 'local' },
+);
+
+// 发请求前召回
+const found = await memory.search(lastUserText, { filters: { user_id: 'local' } });
+const memoryBlock = found.results.length
+  ? `关于用户的长期记忆：\n${found.results.map((r) => `- ${r.memory}`).join('\n')}`
+  : '';
+
+// 清空
+await memory.deleteAll({ userId: 'local' });
+```
+
+#### 16.4.3 三个必须先验证的前提
+
+1. **网关要支持 `/embeddings`**。mem0 默认用 `text-embedding-3-small`，aigate 是 OpenAI 兼容网关，但 embedding 端点是否开放、模型名是否一致，**必须先 curl 验证**：
+   ```bash
+   curl -s https://aigate.catl.com/v1/embeddings \
+     -H "Authorization: Bearer $AI_GATEWAY_KEY" -H "Content-Type: application/json" \
+     -d '{"model":"text-embedding-3-small","input":"test"}' | head -c 200
+   ```
+   不通就换本地 embedder（`provider: 'huggingface'` 或 `'ollama'`），代价是多一个模型下载或一个 ollama 服务。
+
+2. **`vectorStore: 'memory'` 重启即丢**。生产要换 `qdrant`（多一个容器）或确认 mem0 的 sqlite 向量支持可用。
+
+3. **`baseURL` 是否被 mem0 的 openai provider 透传**，以 `mem0ai` 当前版本实测为准；不通就把网关包成一层标准 OpenAI 代理，或改用 `provider: 'ollama'` 指向本地。
+
+### 16.5 两方案怎么选
+
+| 场景 | 选择 |
+|------|------|
+| 单容器、内网、几十人、要快 | **方案 A**（SQLite + 关键词召回） |
+| 要做用户画像、跨项目共享记忆、能加服务 | 方案 B（mem0） |
+| 要完整多用户聊天平台 | 不改造，直接用 LibreChat（MIT，MongoDB） |
+
+**不建议两套并行**：同一份记忆存两个地方，删不干净，用户会看到 A 记住了 B 没记住。
+
+### 16.6 隐私边界（写进产品说明）
+
+- 记忆只存判断结论，**不存原文对话**（原文在 messages 表，删会话即删）。
+- 明确禁止抽取：身份证号、手机号、银行卡、密钥、token、密码、健康诊断细节。
+- 抽取提示词里加一条硬约束：`遇到上述敏感信息一律跳过`。
+- 必须提供「清空我的记忆」入口，调 `DELETE FROM memories WHERE user_id = ?`。
+- 记忆是用户可查、可删的，不能做成黑盒。
+
+---
+
+## 附录 F：v1.4 变更记录
+
+| 项 | 变更 |
+|---|---|
+| 新增 16.1 | 上下文 / 历史 / 记忆三层定义与现状对照 |
+| 新增 16.2 | 5 个开源方案实测对比（star / 许可证 / 形态 / 成本） |
+| 新增 16.3 | 方案 A 完整实现：表结构、`db.ts`、会话与消息 API、记忆召回、抽取接口、前端改造点 |
+| 新增 16.4 | 方案 B mem0 接入：`mem0ai` 安装、`Memory` 配置、三个调用点、三个前置验证 |
+| 新增 16.5 | 选型判据与「不要并行」的结论 |
+| 新增 16.6 | 记忆的隐私边界与删除能力 |
