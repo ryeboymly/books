@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI视频制作学习指南 | 文生图 + 图生视频速成手册</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-card: #161b22;
+    --bg-hover: #1c2330;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --accent2: #3fb950;
+    --accent3: #f0883e;
+    --accent4: #bc8cff;
+    --accent5: #f778ba;
+    --code-bg: #1e242e;
+    --shadow: 0 3px 12px rgba(0,0,0,0.4);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.8;
+    scroll-behavior: smooth;
+  }
+  .navbar {
+    position: fixed; top:0; left:0; right:0; z-index:1000;
+    background: rgba(13,17,23,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    height: 56px;
+    display: flex; align-items: center; gap: 8px;
+    overflow-x: auto;
+  }
+  .navbar .logo {
+    font-weight: 800; font-size: 16px; color: var(--accent);
+    white-space: nowrap; margin-right: 16px;
+  }
+  .navbar a {
+    color: var(--text-dim); text-decoration: none;
+    font-size: 13px; padding: 6px 12px; border-radius: 6px;
+    white-space: nowrap; transition: all .2s;
+  }
+  .navbar a:hover { color: var(--text); background: var(--bg-hover); }
+  .hero {
+    margin-top: 56px;
+    padding: 80px 24px 60px;
+    text-align: center;
+    background: linear-gradient(180deg, #0d1117 0%, #161b22 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  .hero h1 {
+    font-size: 42px; font-weight: 800;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent4) 50%, var(--accent5) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 16px;
+  }
+  .hero .subtitle { font-size: 18px; color: var(--text-dim); margin-bottom: 32px; }
+  .hero .meta { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; }
+  .hero .meta-item {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px 24px;
+    font-size: 14px; color: var(--text-dim);
+  }
+  .hero .meta-item strong { color: var(--accent2); font-size: 20px; display: block; }
+  .container { max-width: 900px; margin: 0 auto; padding: 40px 24px 80px; }
+  .chapter { margin-bottom: 56px; scroll-margin-top: 72px; }
+  .chapter-title {
+    font-size: 28px; font-weight: 700;
+    padding: 12px 0; margin-bottom: 24px;
+    border-bottom: 2px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .chapter-title .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 10px;
+    font-size: 16px; font-weight: 800;
+  }
+  .chapter-title .num.c1 { background: rgba(88,166,255,.15); color: var(--accent); }
+  .chapter-title .num.c2 { background: rgba(63,185,80,.15); color: var(--accent2); }
+  .chapter-title .num.c3 { background: rgba(240,136,62,.15); color: var(--accent3); }
+  .chapter-title .num.c4 { background: rgba(188,140,255,.15); color: var(--accent4); }
+  .chapter-title .num.c5 { background: rgba(247,120,186,.15); color: var(--accent5); }
+  .chapter-title .num.c6 { background: rgba(88,166,255,.15); color: var(--accent); }
+  .chapter-title .num.c7 { background: rgba(63,185,80,.15); color: var(--accent2); }
+  .chapter-title .num.c8 { background: rgba(240,136,62,.15); color: var(--accent3); }
+  .chapter-title .num.c9 { background: rgba(247,120,186,.15); color: var(--accent5); }
+  h3 { font-size: 20px; margin: 28px 0 12px; color: var(--text); }
+  h4 { font-size: 16px; margin: 20px 0 10px; color: var(--accent); }
+  p { margin-bottom: 12px; color: var(--text); }
+  ul, ol { margin: 12px 0 12px 24px; }
+  li { margin-bottom: 6px; }
+  strong { color: var(--accent2); }
+  code {
+    background: var(--code-bg); padding: 2px 8px; border-radius: 4px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 13px; color: var(--accent3);
+  }
+  .table-wrap { overflow-x: auto; margin: 16px 0; border-radius: 10px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th {
+    background: var(--bg-card); color: var(--accent);
+    padding: 12px 16px; text-align: left; font-weight: 600;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 10px 16px; border-bottom: 1px solid var(--border); color: var(--text); }
+  tr:hover td { background: var(--bg-hover); }
+  tr:last-child td { border-bottom: none; }
+  .code-block {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 20px; margin: 16px 0;
+    overflow-x: auto; position: relative;
+  }
+  .code-block pre {
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 13px; line-height: 1.7; color: var(--text);
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .code-block .lang-tag {
+    position: absolute; top: 8px; right: 12px;
+    font-size: 11px; color: var(--text-dim);
+    background: var(--bg); padding: 2px 8px; border-radius: 4px;
+  }
+  .code-block .comment { color: var(--text-dim); }
+  .code-block .param { color: var(--accent3); }
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px; margin: 20px 0;
+  }
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+    transition: all .25s;
+  }
+  .card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow); }
+  .card .card-icon { font-size: 28px; margin-bottom: 12px; }
+  .card h4 { margin: 0 0 8px; }
+  .card p { font-size: 13px; color: var(--text-dim); margin: 0; }
+  .callout { border-radius: 10px; padding: 16px 20px; margin: 16px 0; border-left: 4px solid; }
+  .callout.tip { background: rgba(63,185,80,.08); border-color: var(--accent2); }
+  .callout.warn { background: rgba(240,136,62,.08); border-color: var(--accent3); }
+  .callout.info { background: rgba(88,166,255,.08); border-color: var(--accent); }
+  .callout .callout-title { font-weight: 700; margin-bottom: 8px; }
+  .callout.tip .callout-title { color: var(--accent2); }
+  .callout.warn .callout-title { color: var(--accent3); }
+  .callout.info .callout-title { color: var(--accent); }
+  .timeline { margin: 20px 0; padding-left: 8px; }
+  .timeline-item { display: flex; gap: 16px; margin-bottom: 20px; position: relative; }
+  .timeline-item::before {
+    content: ''; position: absolute; left: 15px; top: 36px; bottom: -20px;
+    width: 2px; background: var(--border);
+  }
+  .timeline-item:last-child::before { display: none; }
+  .timeline-dot {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; flex-shrink: 0; z-index: 1;
+  }
+  .timeline-content { flex: 1; }
+  .timeline-content .time { font-size: 13px; color: var(--accent); font-weight: 600; }
+  .timeline-content .desc { font-size: 14px; color: var(--text-dim); margin-top: 4px; }
+  .checklist { list-style: none; margin: 12px 0; }
+  .checklist li { padding: 8px 0 8px 32px; position: relative; font-size: 14px; }
+  .checklist li::before {
+    content: '☐'; position: absolute; left: 0; top: 6px;
+    font-size: 18px; color: var(--accent);
+  }
+  .path-flow {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 20px 0; padding: 20px; background: var(--bg-card);
+    border-radius: 12px; border: 1px solid var(--border);
+  }
+  .path-step {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 16px; font-size: 13px; color: var(--text);
+  }
+  .path-step.active { border-color: var(--accent); color: var(--accent); }
+  .path-arrow { color: var(--text-dim); font-size: 18px; }
+  .footer {
+    text-align: center; padding: 40px 24px;
+    border-top: 1px solid var(--border);
+    color: var(--text-dim); font-size: 13px;
+  }
+  .footer a { color: var(--accent); text-decoration: none; }
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 28px; }
+    .hero .meta { gap: 12px; }
+    .chapter-title { font-size: 22px; }
+    .card-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <span class="logo">🎬 AI视频学习指南</span>
+  <a href="#ch1">工具认知</a>
+  <a href="#ch2">Prompt工程</a>
+  <a href="#ch3">角色一致性</a>
+  <a href="#ch4">ComfyUI</a>
+  <a href="#ch5">图生视频</a>
+  <a href="#ch6">后期剪辑</a>
+  <a href="#ch7">实战练习</a>
+  <a href="#ch8">学习资源</a>
+  <a href="#ch9">速查卡</a>
+</nav>
+
+<div class="hero">
+  <h1>AI视频制作学习指南</h1>
+  <p class="subtitle">文生图 + 图生视频速成手册 · 从零基础到能出片</p>
+  <div class="meta">
+    <div class="meta-item"><strong>9</strong>章节</div>
+    <div class="meta-item"><strong>4-6h</strong>预计学习</div>
+    <div class="meta-item"><strong>18</strong>分镜模板</div>
+    <div class="meta-item"><strong>3min</strong>成片目标</div>
+  </div>
+</div>
+
+<div class="container">
+
+<div class="chapter" id="ch1">
+  <div class="chapter-title"><span class="num c1">1</span> 工具认知（30分钟）</div>
+  <h3>1.1 文生图工具对比</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>工具</th><th>优势</th><th>劣势</th><th>费用</th><th>推荐</th></tr>
+    <tr><td><strong>Midjourney V6</strong></td><td>画质顶级、角色一致性(--cref)、风格丰富</td><td>需Discord、付费、国内需梯子</td><td>$10-60/月</td><td>⭐⭐⭐⭐⭐</td></tr>
+    <tr><td><strong>Stable Diffusion</strong></td><td>免费、本地部署、ControlNet/IP-Adapter生态强</td><td>需要显卡、学习曲线陡</td><td>免费</td><td>⭐⭐⭐⭐⭐</td></tr>
+    <tr><td><strong>即梦AI（字节）</strong></td><td>国内直接用、中文友好、免费额度</td><td>画质略逊MJ、角色一致性弱</td><td>免费+付费</td><td>⭐⭐⭐⭐</td></tr>
+    <tr><td><strong>通义万相（阿里）</strong></td><td>国内可用、免费额度大</td><td>风格偏保守</td><td>免费+付费</td><td>⭐⭐⭐</td></tr>
+  </table>
+  </div>
+  <h3>1.2 图生视频工具对比</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>工具</th><th>优势</th><th>劣势</th><th>费用</th><th>推荐</th></tr>
+    <tr><td><strong>可灵AI（快手）</strong></td><td>国内直接用、画质好、运镜丰富</td><td>免费额度有限</td><td>免费66积分/天+付费</td><td>⭐⭐⭐⭐⭐</td></tr>
+    <tr><td><strong>Runway Gen-3</strong></td><td>画质顶级、运镜专业</td><td>需梯子、付费</td><td>$15/月起</td><td>⭐⭐⭐⭐⭐</td></tr>
+    <tr><td><strong>Pika 1.5</strong></td><td>简单易用、特效有趣</td><td>画质一般、时长短</td><td>免费+付费</td><td>⭐⭐⭐</td></tr>
+    <tr><td><strong>海螺AI（MiniMax）</strong></td><td>国内可用、免费额度多</td><td>运镜控制弱</td><td>免费+付费</td><td>⭐⭐⭐⭐</td></tr>
+    <tr><td><strong>LTX-Video</strong></td><td>开源、本地部署、速度快</td><td>需要显卡、画质中等</td><td>免费</td><td>⭐⭐⭐</td></tr>
+  </table>
+  </div>
+  <h3>1.3 辅助工具</h3>
+  <div class="card-grid">
+    <div class="card"><div class="card-icon">✂️</div><h4>剪辑</h4><p>剪映专业版 — 免费、中文、功能全</p></div>
+    <div class="card"><div class="card-icon">🎙️</div><h4>配音</h4><p>剪映AI配音 / 魔音工坊 — AI语音合成</p></div>
+    <div class="card"><div class="card-icon">🎵</div><h4>配乐</h4><p>Suno AI — AI生成原创音乐</p></div>
+    <div class="card"><div class="card-icon">🎨</div><h4>调色</h4><p>剪映 / DaVinci Resolve — 统一色调</p></div>
+  </div>
+</div>
+
+<div class="chapter" id="ch2">
+  <div class="chapter-title"><span class="num c2">2</span> Prompt工程基础（1小时）</div>
+  <h3>2.1 文生图Prompt结构</h3>
+  <p>一个好的Prompt由5个部分组成，按顺序排列：</p>
+  <div class="code-block"><span class="lang-tag">结构</span><pre><span class="comment">[主体描述] + [场景环境] + [光线氛围] + [镜头视角] + [风格后缀]</span></pre></div>
+  <h4>示例拆解</h4>
+  <div class="code-block"><span class="lang-tag">Prompt</span><pre><span class="comment"># 各部分拆解</span>
+主体：an engineer holding a glowing blue battery core
+场景：in a dark ruined laboratory
+光线：dramatic backlight, blue glow from battery
+镜头：close-up shot, shallow depth of field
+风格：cinematic, 8K, film grain, hyperrealistic
+
+<span class="comment"># 完整Prompt</span>
+An engineer holding a glowing blue battery core, in a dark ruined laboratory,
+dramatic backlight, blue glow from battery, close-up shot, shallow depth of field,
+cinematic, 8K, film grain, hyperrealistic</pre></div>
+  <h3>2.2 Prompt权重技巧</h3>
+  <div class="code-block"><span class="lang-tag">Midjourney</span><pre><span class="comment"># 双冒号加权，数值越大权重越高</span>
+glowing battery::<span class="param">2</span> dark room::<span class="param">1</span></pre></div>
+  <div class="code-block"><span class="lang-tag">Stable Diffusion</span><pre><span class="comment"># 括号加权，数值范围 0.1-100，1为默认</span>
+(glowing battery:<span class="param">1.5</span>), (dark room:<span class="param">0.8</span>)</pre></div>
+  <h3>2.3 负面Prompt（SD专用）</h3>
+  <p>负面Prompt告诉AI"不要生成什么"：</p>
+  <div class="code-block"><span class="lang-tag">Negative Prompt</span><pre><span class="comment"># 通用负面Prompt（直接复制使用）</span>
+lowres, bad anatomy, bad hands, text, error, missing fingers,
+extra digit, fewer digits, cropped, worst quality, low quality,
+normal quality, jpeg artifacts, signature, watermark, username,
+blurry, deformed, disfigured, mutation, malformed limbs</pre></div>
+  <h3>2.4 图生视频Prompt要点</h3>
+  <div class="callout warn">
+    <div class="callout-title">⚠️ 核心原则</div>
+    图生视频的Prompt与文生图不同，<strong>重点描述运动而非画面</strong>：
+    <ol>
+      <li>只描述<strong>一个</strong>主要运动</li>
+      <li>用"slow/subtle/gentle"等词控制幅度</li>
+      <li>不重复描述画面内容（图片已经有了）</li>
+      <li>可以加运镜词：zoom in/out, pan left/right, orbit, dolly, tracking</li>
+    </ol>
+  </div>
+  <div class="table-wrap">
+  <table>
+    <tr><th>✅ 好的写法</th><th>❌ 坏的写法</th></tr>
+    <tr><td>Slow zoom in, dust drifting</td><td>A city with buildings and sky</td></tr>
+    <tr><td>Camera slowly pans left, wind blowing hair</td><td>Beautiful woman walking in park</td></tr>
+    <tr><td>Subtle head turn, eyes blinking</td><td>Man looking at the camera smiling</td></tr>
+  </table>
+  </div>
+</div>
+
+<div class="chapter" id="ch3">
+  <div class="chapter-title"><span class="num c3">3</span> 角色一致性技术（1.5小时 · 最核心）</div>
+  <div class="callout info">
+    <div class="callout-title">💡 为什么这章最重要？</div>
+    AI生图/生视频最大的痛点：同一个角色在不同镜头里长得不一样。评委一眼就能看出。本章提供四层保障方案。
+  </div>
+  <h3>3.1 Midjourney角色一致性（最简单）</h3>
+  <div class="code-block"><span class="lang-tag">Midjourney</span><pre><span class="comment"># 第1步：生成角色基准图</span>
+/imagine prompt: Asian male engineer, 30 years old,
+short black hair, black-framed glasses, white lab coat,
+cinematic portrait <span class="param">--ar 16:9 --v 6</span>
+
+<span class="comment"># 第2步：放大满意的那张（U1/U2/U3/U4）</span>
+<span class="comment"># 第3步：复制图片URL</span>
+
+<span class="comment"># 第4步：后续所有镜头追加 --cref 参数</span>
+/imagine prompt: [场景描述],
+<span class="param">--cref</span> [基准图URL] <span class="param">--cw 100 --ar 16:9 --v 6</span></pre></div>
+  <div class="table-wrap">
+  <table>
+    <tr><th>参数</th><th>说明</th></tr>
+    <tr><td><code>--cref</code></td><td>角色参考（Character Reference）</td></tr>
+    <tr><td><code>--cw</code></td><td>角色权重（0-100），100=面部+服装全参考，0=仅面部</td></tr>
+  </table>
+  </div>
+  <h3>3.2 Stable Diffusion + IP-Adapter（最灵活）</h3>
+  <h4>所需组件</h4>
+  <ul>
+    <li>Stable Diffusion WebUI 或 ComfyUI</li>
+    <li>IP-Adapter 插件</li>
+    <li>IP-Adapter FaceID 模型（面部锁定）</li>
+  </ul>
+  <h4>ComfyUI工作流</h4>
+  <div class="code-block"><span class="lang-tag">ComfyUI Workflow</span><pre>1. Load Checkpoint（加载大模型）
+2. Load IP-Adapter Model（加载IP-Adapter）
+3. Load Image（加载角色参考图）
+4. IP-Adapter Apply（应用面部参考）
+5. CLIP Text Encode（输入Prompt）
+6. KSampler（生成）
+7. VAE Decode（输出图像）</pre></div>
+  <div class="callout tip">
+    <div class="callout-title">🎯 关键参数</div>
+    <ul>
+      <li><code>weight</code>（权重）：0.6-0.8 效果最好，太高会过拟合</li>
+      <li><code>noise</code>（噪声）：0.3-0.5 增加多样性</li>
+    </ul>
+  </div>
+  <h3>3.3 ControlNet（构图控制）</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>ControlNet类型</th><th>用途</th><th>适用场景</th></tr>
+    <tr><td><strong>Canny</strong></td><td>边缘检测</td><td>保持构图轮廓</td></tr>
+    <tr><td><strong>OpenPose</strong></td><td>人体姿态</td><td>控制人物动作</td></tr>
+    <tr><td><strong>Depth</strong></td><td>深度图</td><td>控制空间层次</td></tr>
+    <tr><td><strong>Reference</strong></td><td>参考图</td><td>风格/色调迁移</td></tr>
+  </table>
+  </div>
+  <div class="callout tip">
+    <div class="callout-title">🏆 角色一致性组合方案</div>
+    <div class="path-flow">
+      <span class="path-step active">IP-Adapter（锁定面部）</span>
+      <span class="path-arrow">+</span>
+      <span class="path-step active">ControlNet OpenPose（控制姿态）</span>
+      <span class="path-arrow">+</span>
+      <span class="path-step active">固定种子</span>
+      <span class="path-arrow">=</span>
+      <span class="path-step" style="border-color:var(--accent2);color:var(--accent2);">角色一致 + 姿态可控 + 风格统一</span>
+    </div>
+  </div>
+  <h3>3.4 种子(Seed)固定法</h3>
+  <p><strong>原理</strong>：相同种子+相同Prompt=相似结果</p>
+  <div class="code-block"><span class="lang-tag">Seed</span><pre><span class="comment"># Midjourney：生成后查看种子</span>
+/imagine prompt: [描述] <span class="param">--seed 12345</span>
+<span class="comment"># 后续生成追加相同种子</span>
+
+<span class="comment"># Stable Diffusion：在设置中固定种子</span>
+Settings → Seed → 填入固定数值</pre></div>
+</div>
+
+<div class="chapter" id="ch4">
+  <div class="chapter-title"><span class="num c4">4</span> ComfyUI入门（1小时）</div>
+  <h3>4.1 什么是ComfyUI</h3>
+  <p>ComfyUI是Stable Diffusion的节点式工作流界面，通过连接节点来构建图像/视频生成流程。</p>
+  <div class="card-grid">
+    <div class="card"><div class="card-icon">👁️</div><h4>可视化</h4><p>工作流一目了然</p></div>
+    <div class="card"><div class="card-icon">💾</div><h4>可分享</h4><p>保存/分享工作流JSON</p></div>
+    <div class="card"><div class="card-icon">🔗</div><h4>复杂流程</h4><p>IP-Adapter + ControlNet + 放大</p></div>
+    <div class="card"><div class="card-icon">🌐</div><h4>社区生态</h4><p>大量现成工作流可用</p></div>
+  </div>
+  <h3>4.2 基础工作流结构</h3>
+  <div class="code-block"><span class="lang-tag">Workflow</span><pre>[Load Checkpoint] → [CLIP Text Encode (Positive)]
+                  → [CLIP Text Encode (Negative)]
+                  → [Empty Latent Image]
+                  → [KSampler] → [VAE Decode] → [Save Image]</pre></div>
+  <h3>4.3 安装方式</h3>
+  <h4>方式一：本地安装（需要NVIDIA显卡，8GB+显存）</h4>
+  <div class="code-block"><span class="lang-tag">Bash</span><pre>git clone https://github.com/comfyanonymous/ComfyUI
+cd ComfyUI
+pip install -r requirements.txt
+python main.py</pre></div>
+  <h4>方式二：云端部署（推荐参赛用）</h4>
+  <ul>
+    <li>矩池云 / AutoDL / RunPod</li>
+    <li>按小时计费，RTX 4090 约 2-3元/小时</li>
+    <li>预装ComfyUI镜像，开机即用</li>
+  </ul>
+  <h3>4.4 必装插件清单</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>插件</th><th>用途</th><th>安装方式</th></tr>
+    <tr><td>ComfyUI-Manager</td><td>插件管理器</td><td>git clone 到 custom_nodes</td></tr>
+    <tr><td>ComfyUI_IPAdapter_plus</td><td>角色一致性</td><td>通过Manager安装</td></tr>
+    <tr><td>ComfyUI-ControlNet-Aux</td><td>ControlNet预处理</td><td>通过Manager安装</td></tr>
+    <tr><td>ComfyUI-AnimateDiff</td><td>动画/视频生成</td><td>通过Manager安装</td></tr>
+  </table>
+  </div>
+  <h3>4.5 现成工作流获取</h3>
+  <div class="callout info">
+    <div class="callout-title">📦 从GitHub项目获取</div>
+    <ol>
+      <li><strong>DJZ-Workflows</strong>：1000+工作流合集</li>
+      <li><strong>ComfyUI-MiniMaxH3-Easy</strong>：MiniMax视频生成一键工作流</li>
+      <li><strong>ComfyUI-PainterNodes</strong>：综合视频生成工具包</li>
+    </ol>
+    <p>使用方法：下载JSON文件 → ComfyUI中拖入 → 自动加载节点</p>
+  </div>
+</div>
+
+<div class="chapter" id="ch5">
+  <div class="chapter-title"><span class="num c5">5</span> 图生视频实操（1小时）</div>
+  <h3>5.1 可灵AI实操（国内首选）</h3>
+  <div class="callout tip">
+    <div class="callout-title">操作流程</div>
+    <ol>
+      <li>访问 klingai.com 登录</li>
+      <li>选择"图生视频"</li>
+      <li>上传关键帧图片</li>
+      <li>输入运动描述Prompt</li>
+      <li>选择参数：模式=专业模式 / 时长=5秒(免费)或10秒(付费) / 宽高比=16:9</li>
+      <li>点击生成，等待1-3分钟</li>
+    </ol>
+  </div>
+  <h4>运镜Prompt模板</h4>
+  <div class="code-block"><span class="lang-tag">运镜词库</span><pre><span class="comment"># 缓慢推进</span>
+Slow zoom in, camera moves forward slowly, subtle motion
+
+<span class="comment"># 环绕拍摄</span>
+Camera orbits around the subject, slow rotation, 360 degree
+
+<span class="comment"># 横向平移</span>
+Slow pan from left to right, tracking shot
+
+<span class="comment"># 拉远</span>
+Slow pull back, camera moves backward, revealing wider scene
+
+<span class="comment"># 升降</span>
+Slow tilt up, camera moves from bottom to top</pre></div>
+  <h3>5.2 Runway Gen-3实操</h3>
+  <div class="callout tip">
+    <div class="callout-title">操作流程</div>
+    <ol>
+      <li>访问 runwayml.com 登录</li>
+      <li>选择 Gen-3 Alpha</li>
+      <li>上传图片（Image to Video）</li>
+      <li>输入Motion Prompt</li>
+      <li>设置参数：时长=5秒/10秒 / 宽高比=16:9</li>
+      <li>生成</li>
+    </ol>
+  </div>
+  <div class="code-block"><span class="lang-tag">Runway Motion Prompt</span><pre><span class="comment"># Runway对自然语言理解更好</span>
+"The camera slowly pushes in on the engineer's face as he looks
+up at the bright laboratory lights, his expression changing from
+confusion to determination. Subtle particles of dust float in
+the light beams."</pre></div>
+  <h3>5.3 视频生成常见问题</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>问题</th><th>原因</th><th>解决方案</th></tr>
+    <tr><td>角色面部变形</td><td>运动幅度太大</td><td>减小运动描述，用"subtle/slow"</td></tr>
+    <tr><td>画面闪烁抖动</td><td>帧间不一致</td><td>降低运动幅度，加"smooth"</td></tr>
+    <tr><td>物体突然出现/消失</td><td>AI幻觉</td><td>简化Prompt，只描述一个运动</td></tr>
+    <tr><td>视频模糊</td><td>分辨率太低</td><td>生成后用放大工具处理</td></tr>
+    <tr><td>时长不够</td><td>工具限制</td><td>多段拼接，用转场过渡</td></tr>
+  </table>
+  </div>
+</div>
+
+<div class="chapter" id="ch6">
+  <div class="chapter-title"><span class="num c6">6</span> 后期剪辑与合成（30分钟）</div>
+  <h3>6.1 剪映专业版操作流程</h3>
+  <div class="code-block"><span class="lang-tag">剪映流程</span><pre>1. 导入所有视频片段和图片
+2. 按分镜顺序排列到时间线
+3. 裁剪每段视频到合适时长（5-8秒）
+4. 添加转场（推荐：叠化/淡入淡出）
+5. 录制或导入旁白配音
+6. 添加背景音乐（音量调至旁白的20-30%）
+7. 添加音效（爆炸声、风声等）
+8. 添加字幕
+9. 统一调色（LUT滤镜）
+10. 导出（MP4, 1080p或4K）</pre></div>
+  <h3>6.2 转场推荐</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>转场类型</th><th>适用场景</th><th>效果</th></tr>
+    <tr><td>叠化（Cross Dissolve）</td><td>时间流逝、场景切换</td><td>平滑过渡</td></tr>
+    <tr><td>白闪（White Flash）</td><td>重生、爆炸、回忆</td><td>冲击感</td></tr>
+    <tr><td>黑场（Fade to Black）</td><td>幕间切换</td><td>节奏停顿</td></tr>
+    <tr><td>模糊（Blur Transition）</td><td>梦境、闪回</td><td>梦幻感</td></tr>
+  </table>
+  </div>
+  <h3>6.3 调色方案 — 三幕色调渐变</h3>
+  <div class="card-grid">
+    <div class="card" style="border-left: 4px solid #8b949e;">
+      <h4 style="color: #8b949e;">第一幕 · 末世</h4>
+      <p><strong>冷灰色调</strong></p>
+      <p>滤镜：褪色/冷色</p>
+      <p>饱和度 -30 · 色温 -20 · 对比度 +10</p>
+    </div>
+    <div class="card" style="border-left: 4px solid #f0883e;">
+      <h4 style="color: #f0883e;">第二幕 · 逆袭</h4>
+      <p><strong>暖琥珀色调</strong></p>
+      <p>滤镜：电影/暖色</p>
+      <p>饱和度 +10 · 色温 +15 · 对比度 +15</p>
+    </div>
+    <div class="card" style="border-left: 4px solid #f778ba;">
+      <h4 style="color: #f778ba;">第三幕 · 拯救</h4>
+      <p><strong>金色暖调</strong></p>
+      <p>滤镜：日落/金色</p>
+      <p>饱和度 +20 · 色温 +25 · 亮度 +5</p>
+    </div>
+  </div>
+</div>
+
+<div class="chapter" id="ch7">
+  <div class="chapter-title"><span class="num c7">7</span> 实战练习清单</div>
+  <h3>练习1：文生图基础（30分钟）</h3>
+  <ul class="checklist">
+    <li>用Midjourney或即梦生成5张不同场景的图片</li>
+    <li>尝试调整Prompt中的光线、镜头、风格词</li>
+    <li>对比不同参数的效果差异</li>
+  </ul>
+  <h3>练习2：角色一致性（30分钟）</h3>
+  <ul class="checklist">
+    <li>生成1张角色基准图</li>
+    <li>用--cref（MJ）或IP-Adapter（SD）生成3张同一角色不同场景的图</li>
+    <li>检查面部一致性，调整权重参数</li>
+  </ul>
+  <h3>练习3：图生视频（30分钟）</h3>
+  <ul class="checklist">
+    <li>选1张练习2的图，用可灵生成5秒视频</li>
+    <li>尝试3种不同运镜（zoom in / pan / orbit）</li>
+    <li>观察运动幅度对画面质量的影响</li>
+  </ul>
+  <h3>练习4：完整短片（1小时）</h3>
+  <ul class="checklist">
+    <li>选一个简单故事（3个镜头）</li>
+    <li>文生图3张 → 图生视频3段 → 剪映拼接</li>
+    <li>加配音+配乐+字幕</li>
+    <li>导出完整视频</li>
+  </ul>
+</div>
+
+<div class="chapter" id="ch8">
+  <div class="chapter-title"><span class="num c8">8</span> 推荐学习资源</div>
+  <h3>GitHub项目</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>项目</th><th>星标</th><th>学习重点</th></tr>
+    <tr><td><a href="https://github.com/HBAI-Ltd/Toonflow-app" style="color:var(--accent);">Toonflow</a></td><td>24K</td><td>全流程AI视频平台</td></tr>
+    <tr><td><a href="https://github.com/dacnay816y62-hub/cinema-dna-21x9x3" style="color:var(--accent);">cinema-dna</a></td><td>1.7K</td><td>分镜+色彩设计（中文）</td></tr>
+    <tr><td><a href="https://github.com/MushroomFleet/DJZ-Workflows" style="color:var(--accent);">DJZ-Workflows</a></td><td>121</td><td>1000+ ComfyUI工作流</td></tr>
+    <tr><td><a href="https://github.com/Creepybits/World_weaver" style="color:var(--accent);">World_weaver</a></td><td>34</td><td>角色一致性方案</td></tr>
+    <tr><td><a href="https://github.com/nkxx188/ComfyUI-MiniMaxH3-Easy" style="color:var(--accent);">ComfyUI-MiniMaxH3</a></td><td>948</td><td>一键图生视频工作流</td></tr>
+  </table>
+  </div>
+  <h3>视频教程推荐</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>平台</th><th>搜索关键词</th><th>推荐内容</th></tr>
+    <tr><td>B站</td><td>"ComfyUI 教程"</td><td>秋葉aaaki系列</td></tr>
+    <tr><td>B站</td><td>"可灵AI 教程"</td><td>官方教程+创作者分享</td></tr>
+    <tr><td>B站</td><td>"Midjourney 角色一致性"</td><td>--cref参数详解</td></tr>
+    <tr><td>YouTube</td><td>"Runway Gen-3 tutorial"</td><td>官方频道</td></tr>
+    <tr><td>YouTube</td><td>"IP-Adapter ComfyUI"</td><td>详节点教程</td></tr>
+  </table>
+  </div>
+  <h3>Prompt参考网站</h3>
+  <div class="card-grid">
+    <div class="card"><div class="card-icon">🔍</div><h4>PromptHero</h4><p>MJ/SD Prompt库<br>prompthero.com</p></div>
+    <div class="card"><div class="card-icon">🎨</div><h4>Civitai</h4><p>SD模型+Prompt<br>civitai.com</p></div>
+    <div class="card"><div class="card-icon">⚡</div><h4>MJ Prompt助手</h4><p>MJ参数生成<br>promptfolder.com</p></div>
+  </div>
+</div>
+
+<div class="chapter" id="ch9">
+  <div class="chapter-title"><span class="num c9">9</span> 8小时比赛日速查卡</div>
+  <h3>开赛前30分钟 Checklist</h3>
+  <ul class="checklist">
+    <li>确认所有工具账号可用（MJ/SD/可灵/Runway/剪映）</li>
+    <li>测试网络（梯子是否正常）</li>
+    <li>准备好角色描述词和风格后缀词</li>
+    <li>生成3张角色参考图并团队确认</li>
+    <li>定义3个场景的关键词模板</li>
+    <li>测试图生视频工具跑通流程</li>
+  </ul>
+  <h3>Prompt速查</h3>
+  <h4>角色固定词（追加到每个Prompt）</h4>
+  <div class="code-block"><span class="lang-tag">Character</span><pre>Asian male engineer, 30 years old, short black hair,
+black-framed glasses, lean build, white lab coat over dark shirt</pre></div>
+  <h4>风格统一后缀（追加到每个Prompt末尾）</h4>
+  <div class="code-block"><span class="lang-tag">Style</span><pre>cinematic, 8K, film grain, shallow depth of field,
+shot on ARRI Alexa, color graded</pre></div>
+  <h4>负面Prompt（SD用）</h4>
+  <div class="code-block"><span class="lang-tag">Negative</span><pre>lowres, bad anatomy, bad hands, text, error, missing fingers,
+extra digit, fewer digits, cropped, worst quality, low quality,
+jpeg artifacts, signature, watermark, blurry, deformed</pre></div>
+  <h4>图生视频运动词库</h4>
+  <div class="table-wrap">
+  <table>
+    <tr><th>效果</th><th>Prompt</th></tr>
+    <tr><td>缓推</td><td><code>slow zoom in / slow push in</code></td></tr>
+    <tr><td>缓拉</td><td><code>slow zoom out / slow pull back</code></td></tr>
+    <tr><td>横移</td><td><code>slow pan left/right</code></td></tr>
+    <tr><td>环绕</td><td><code>orbit around / slow rotation</code></td></tr>
+    <tr><td>升降</td><td><code>slow tilt up/down</code></td></tr>
+    <tr><td>跟随</td><td><code>tracking shot / follow shot</code></td></tr>
+  </table>
+  </div>
+  <h3>翻车急救</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>翻车情况</th><th>急救方案</th></tr>
+    <tr><td>角色脸不一样</td><td>用参考图做img2img，权重0.8</td></tr>
+    <tr><td>视频面部融化</td><td>运镜词删到只剩"slow zoom in"</td></tr>
+    <tr><td>风格突变</td><td>检查是否漏加风格后缀词</td></tr>
+    <tr><td>额度用完</td><td>可灵→Runway→Pika→海螺轮换</td></tr>
+    <tr><td>时间不够</td><td>砍到12镜头，每段延至8-10秒</td></tr>
+  </table>
+  </div>
+</div>
+
+<div class="chapter">
+  <div class="chapter-title">📚 学习路径总结</div>
+  <div class="timeline">
+    <div class="timeline-item">
+      <div class="timeline-dot" style="background:rgba(88,166,255,.15);color:var(--accent);">1h</div>
+      <div class="timeline-content"><div class="time">第1小时</div><div class="desc">读本指南 + 注册所有工具账号</div></div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-dot" style="background:rgba(63,185,80,.15);color:var(--accent2);">2h</div>
+      <div class="timeline-content"><div class="time">第2小时</div><div class="desc">练习文生图（Prompt结构 + 角色基准图）</div></div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-dot" style="background:rgba(240,136,62,.15);color:var(--accent3);">3h</div>
+      <div class="timeline-content"><div class="time">第3小时</div><div class="desc">练习角色一致性（--cref / IP-Adapter）</div></div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-dot" style="background:rgba(188,140,255,.15);color:var(--accent4);">4h</div>
+      <div class="timeline-content"><div class="time">第4小时</div><div class="desc">练习图生视频（3种运镜）</div></div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-dot" style="background:rgba(247,120,186,.15);color:var(--accent5);">5h</div>
+      <div class="timeline-content"><div class="time">第5小时</div><div class="desc">练习剪辑（剪映拼接 + 配音配乐）</div></div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-dot" style="background:rgba(63,185,80,.15);color:var(--accent2);">6h</div>
+      <div class="timeline-content"><div class="time">第6小时</div><div class="desc">完整跑通一个3镜头短片 🎬</div></div>
+    </div>
+  </div>
+  <div class="callout tip" style="text-align:center;">
+    <div class="callout-title">🎯 掌握以上内容，比赛日8小时内完成18镜头3分钟短片完全可行</div>
+  </div>
+</div>
+
+</div>
+
+<div class="footer">
+  <p>AI视频制作学习指南 · 文生图 + 图生视频速成手册</p>
+  <p style="margin-top:8px;">祝学习顺利，比赛拿奖！🏆</p>
+</div>
+
+</body>
+</html>
