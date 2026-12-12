@@ -30,6 +30,8 @@
 
 原书为 OCR 文本，经 `tools/bookkit` 重排：断句分段、清噪校错、白底 EPUB 与双端 HTML。文字内容以 Markdown 版为准。
 
+推书进度与待推书单见 `collected/推书台账.md`（源目录 15 项：已推 4、待推 10、课程包 2 套不排入）。
+
 ## bookkit
 
 ```bash
