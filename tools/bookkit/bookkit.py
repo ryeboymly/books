@@ -474,20 +474,33 @@ def md_to_html_body(md_text: str) -> str:
         sys.exit("pandoc 转换失败：" + r.stderr)
     body = r.stdout
 
+    st = {"ci": 0, "si": 0}
+
     def split_h1(m):
-        text = m.group(1)
+        st["ci"] += 1
+        st["si"] = 0
+        hid = f'ch{st["ci"]:02d}'
+        text = re.sub(r"\s*\n\s*", "", m.group(1))
         parts = re.split("　", text, maxsplit=1)
         if len(parts) == 2:
-            return f'<h1 class="chapter"><span class="kicker">{parts[0]}</span><span class="ctitle">{parts[1]}</span></h1>'
-        return f'<h1 class="chapter"><span class="ctitle">{text}</span></h1>'
+            return f'<h1 class="chapter" id="{hid}"><span class="kicker">{parts[0]}</span><span class="ctitle">{parts[1]}</span></h1>'
+        return f'<h1 class="chapter" id="{hid}"><span class="ctitle">{text}</span></h1>'
 
-    return re.sub(r"<h1[^>]*>(.*?)</h1>", split_h1, body, flags=re.S)
+    def split_h2(m):
+        st["si"] += 1
+        hid = f'ch{st["ci"]:02d}-s{st["si"]:02d}'
+        return f'<h2 id="{hid}">{m.group(1)}</h2>'
+
+    body = re.sub(r"<h1[^>]*>(.*?)</h1>", split_h1, body, flags=re.S)
+    return re.sub(r"<h2[^>]*>(.*?)</h2>", split_h2, body, flags=re.S)
 
 
 def build_toc(body_html: str) -> str:
     items = []
-    for m in re.finditer(r'<h([12])(?: id="([^"]*)")?[^>]*>(.*?)</h\1>', body_html, flags=re.S):
-        level, hid, raw = m.group(1), m.group(2), m.group(3)
+    for m in re.finditer(r'<h([12])([^>]*)>(.*?)</h\1>', body_html, flags=re.S):
+        level, attrs, raw = m.group(1), m.group(2), m.group(3)
+        mm = re.search(r'id="([^"]*)"', attrs)
+        hid = mm.group(1) if mm else None
         txt = re.sub(r"<[^>]+>", "", raw).replace("　", " ").strip()
         items.append((level, hid, txt))
 
