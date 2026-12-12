@@ -26,6 +26,7 @@
 | 01 毒教育 | `collected/01_毒教育/01_毒教育.{md,html,epub}` |
 | 02 社会操控术 | `collected/02_社会操控术/02_社会操控术.{md,html,epub}` |
 | 03 红尘破 | `collected/03_红尘破/03_红尘破.{md,html,epub}` |
+| 04 通透大脑 | `collected/04_通透大脑/04_通透大脑.{md,html,epub}` |
 
 原书为 OCR 文本，经 `tools/bookkit` 重排：断句分段、清噪校错、白底 EPUB 与双端 HTML。文字内容以 Markdown 版为准。
 

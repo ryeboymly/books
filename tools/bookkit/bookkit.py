@@ -476,23 +476,22 @@ def md_to_html_body(md_text: str) -> str:
 
     st = {"ci": 0, "si": 0}
 
-    def split_h1(m):
-        st["ci"] += 1
-        st["si"] = 0
-        hid = f'ch{st["ci"]:02d}'
-        text = re.sub(r"\s*\n\s*", "", m.group(1))
-        parts = re.split("　", text, maxsplit=1)
-        if len(parts) == 2:
-            return f'<h1 class="chapter" id="{hid}"><span class="kicker">{parts[0]}</span><span class="ctitle">{parts[1]}</span></h1>'
-        return f'<h1 class="chapter" id="{hid}"><span class="ctitle">{text}</span></h1>'
-
-    def split_h2(m):
+    def split_head(m):
+        tag, inner = m.group(1), m.group(2)
+        if tag == "1":
+            st["ci"] += 1
+            st["si"] = 0
+            hid = f'ch{st["ci"]:02d}'
+            text = re.sub(r"\s*\n\s*", "", inner)
+            parts = re.split("　", text, maxsplit=1)
+            if len(parts) == 2:
+                return f'<h1 class="chapter" id="{hid}"><span class="kicker">{parts[0]}</span><span class="ctitle">{parts[1]}</span></h1>'
+            return f'<h1 class="chapter" id="{hid}"><span class="ctitle">{text}</span></h1>'
         st["si"] += 1
         hid = f'ch{st["ci"]:02d}-s{st["si"]:02d}'
-        return f'<h2 id="{hid}">{m.group(1)}</h2>'
+        return f'<h2 id="{hid}">{inner}</h2>'
 
-    body = re.sub(r"<h1[^>]*>(.*?)</h1>", split_h1, body, flags=re.S)
-    return re.sub(r"<h2[^>]*>(.*?)</h2>", split_h2, body, flags=re.S)
+    return re.sub(r"<h([12])[^>]*>(.*?)</h\1>", split_head, body, flags=re.S)
 
 
 def build_toc(body_html: str) -> str:
