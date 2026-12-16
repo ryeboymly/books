@@ -25,7 +25,8 @@
 | vdrive-api-guide.md | V 盘 API 指南 |
 | vision-ai-deep-report.md | Vision-AI 全平台逆向总报告（含会话删除，689 行） |
 | relay-channel-optimization.md | 通信通道优化 v2.0 |
-| AIGC视频创作大赛-比赛要求.md | Ningathon CATL·AI 黑客松 AIGC 视频创作大赛要求（命题、奖项、Q1–Q12 速查） |
+
+> AIGC 视频创作大赛材料已独立到仓根 `ai黑客松/`，不在本目录。
 
 ## archive/
 
