@@ -5,9 +5,12 @@ import { NextRequest } from "next/server";
 import https from "https";
 
 const AIGATE_URL = "https://aigate.catl.com/v1/chat/completions";
-const AIGATE_KEY = "sk-yQ9yi0Dm7EXLJKDFrGxfbabyATYjtQwtf4kV4hRT4zsi2haT";
+const AIGATE_KEY = process.env.AI_GATEWAY_KEY;
 
 export async function POST(req: NextRequest) {
+  if (!AIGATE_KEY) {
+    return new Response("Gateway not configured", { status: 503 });
+  }
   try {
     const body = await req.text();
     const urlObj = new URL(AIGATE_URL);

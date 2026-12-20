@@ -16,7 +16,9 @@ import requests
 
 # ============ 配置 ============
 API_HOST = "https://cagentapi.catl.com"
-TOKEN = "fff950d6-8116-489e-bd3f-1f50e36073a7_3"
+TOKEN = ""
+if not TOKEN:
+    raise RuntimeError("Credential removed from public copy.")
 AGENT_ID = "14008331"
 
 HEADERS = {

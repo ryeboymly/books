@@ -6,9 +6,13 @@ import https from "https";
 const router = Router();
 
 const AIGATE_URL = "https://aigate.catl.com/v1/chat/completions";
-const AIGATE_KEY = "sk-yQ9yi0Dm7EXLJKDFrGxfbabyATYjtQwtf4kV4hRT4zsi2haT";
+const AIGATE_KEY = process.env.AI_GATEWAY_KEY;
 
 router.post("/", async (req: Request, res: Response) => {
+  if (!AIGATE_KEY) {
+    res.status(503).json({ error: true, message: "Gateway not configured" });
+    return;
+  }
   try {
     const bodyStr = JSON.stringify(req.body);
 

@@ -11,7 +11,9 @@ import http.client, ssl, json, time, sys
 
 # ===== 配置 =====
 HOST = 'aigate.catl.com'
-API_KEY = 'sk-yQ9yi0Dm7EXLJKDFrGxfbabyATYjtQwtf4kV4hRT4zsi2haT'
+API_KEY = ""
+if not API_KEY:
+    raise RuntimeError("Credential removed from public copy.")
 MODELS = ['DeepSeek-V4-Flash', 'DeepSeek-V4-Pro', 'GLM-5.3-Flash', 'GLM-5.3', 'Qwen3.8-27B']
 ALIASES = ['Kimi-K2.5', 'Kimi-K2.6', 'MiniMax-M2.5', 'MiniMax-M2.7', 'GLM-5.1', 'GLM-5.2',
            'Kimi-K2.5-nonthinking', 'DeepSeek-V4.1-Flash', 'auto']
